@@ -40,7 +40,7 @@ Rincian lengkap, keputusan tim, dan aturan kerja ada di [`docs/tubes-context.md`
 ## Cara menjalankan
 Diisi seiring berjalannya proyek (lint, simulasi, sintesis FPGA, LibreLane).
 
-- **LibreLane (ASIC, Sky130):** lihat [](librelane/README.md). Singkatnya, di Ubuntu/WSL: .
+- **LibreLane (ASIC, Sky130):** lihat [`librelane/README.md`](librelane/README.md). Singkatnya, di Ubuntu/WSL: `bash librelane/run_final.sh`.
 
 ## Checkpoint
 - W12: demo FPGA jalan di DESim
