@@ -84,12 +84,36 @@ Prinsip: jalankan LibreLane dengan MVP sedini mungkin karena iterasi DRC, LVS, d
 
 > Tandai peranmu saat memulai percakapan: **Peran saya: [ ... ]**. Nama panjang anggota selain Deftrian belum dicatat.
 
-## 7. Kontrak antarmuka (USULAN, belum dibekukan)
-Agar dua Claude dan empat orang tidak saling bertabrakan, hal berikut harus disepakati lalu dibekukan oleh verification engineer setelah model Python jadi:
-- Reset: sinkron, aktif tinggi (`rst`). Semua register bertipe signed bila membawa nilai INT8.
-- Format INT8: signed two's complement. Skala quantization dan pemetaan piksel 0–16 ke INT8: **TBD**, ditetapkan oleh model Python.
-- Format golden vector (usulan): satu gambar per baris di `tb/vectors/`, berisi 64 byte hex, label digit, dan nilai antara (output conv, output pool) agar bisa debug bit-exact per tahap.
-- Port per modul (`mac_int8`, `conv3x3`, `relu`, `maxpool2x2`, `fc_layer`, `argmax`, `top`): **TBD**. Satu orang (pemilik modul) menulis tabel port, nama, arah, lebar, lalu dibekukan.
+## 7. Kontrak aritmetika dan data
+Status: ditetapkan oleh verification engineer (Deftrian) dari model Python yang sudah dijalankan dan diukur (repo, commit `5a357a3`). Dua hal masih menunggu keputusan tim: jumlah filter (F) dan lebar akumulator. Port per modul masih TBD.
+
+**Aturan aritmetika** (acuan: `tb/quantize_int8.py`; RTL harus bit-exact dengannya):
+1. Input: piksel integer 0–16 apa adanya (tanpa skala).
+2. Conv: `acc_c = Σ(9 posisi) piksel × WC[ch][ky*3+kx] + BC[ch]`. Bobot INT8 signed, bias di domain akumulator.
+3. ReLU: `max(acc_c, 0)`.
+4. Max-pool 2×2: maksimum dari 4 nilai (blok tanpa overlap, 6×6 menjadi 3×3).
+5. Requantize: `a = min(p >> SHIFT, 127)`; geser kanan aritmetika (dibulatkan ke bawah), saturasi atas 127. `SHIFT = 6` untuk semua F yang dicoba.
+6. FC: `acc_f[k] = Σ a[idx] × WF[idx][k] + BF[k]`.
+7. Argmax: indeks `acc_f` terbesar; bila seri, indeks **terkecil** menang.
+
+**Urutan indeks**: piksel `idx = baris*8 + kolom`; masukan FC `idx = (pi*3 + pj)*F + ch` (posisi pool baris/kolom dulu, lalu kanal).
+
+**Hasil terukur** (test set 450 gambar, split tetap seed 0; satu seed, jadi selisih ±1% adalah noise):
+| F | Akurasi float | Akurasi INT8 | MAC conv + FC per gambar |
+|---|---|---|---|
+| 1 | 84,4% | 85,1% | 324 + 90 |
+| 2 | 94,0% | 93,6% | 648 + 180 |
+| 3 | 97,6% | 97,8% | 972 + 270 |
+| 4 | 96,7% | 96,9% | 1.296 + 360 |
+
+Rentang akumulator terukur pada seluruh 1.797 gambar: conv maksimum 14 bit signed, FC maksimum 16 bit signed; tidak ada aktivasi yang tersaturasi. Akumulator 24 bit yang dibekukan sangat longgar (opsi: kecilkan, keputusan tim).
+
+**Berkas yang dihasilkan** (jangan diedit tangan; buat ulang dengan `python tb/export_vectors.py F`):
+- `src/cnn_params_pkg.sv`: bobot, bias, `SHIFT`, `NUM_FILTERS`. Saat ini dihasilkan untuk F=1.
+- `tb/vectors/golden.txt`: 203 vektor (200 gambar test + 3 kasus tepi). Satu baris per vektor: `id label digit_hw px0..px63 acc0..acc9`, semua desimal dipisah spasi. `acc0..acc9` adalah skor FC yang harus sama persis dengan keluaran RTL. `label = -1` berarti kasus tepi tanpa label asli.
+- `tb/vectors/golden_debug.txt`: aktivasi setelah requant dan nilai pool sebelum requant per vektor, untuk melacak tahap yang meleset.
+
+**Masih usulan**: reset sinkron aktif tinggi (`rst`). Port per modul (`mac_int8`, `conv3x3`, `relu`, `maxpool2x2`, `fc_layer`, `argmax`, `top`): **TBD**; pemilik modul menulis tabel port (nama, arah, lebar), lalu dibekukan.
 
 ## 8. Aturan kerja agar dua Claude tetap selaras
 1. Dokumen ini adalah acuan. Bila Claude menemukan keputusan baru, ia menuliskannya sebagai satu baris usulan di bagian 9 dan pengguna membawanya ke tim. Jangan menganggap keputusan itu sah sebelum tim setuju.
@@ -104,9 +128,11 @@ Agar dua Claude dan empat orang tidak saling bertabrakan, hal berikut harus dise
 - PDK yang dipakai (Sky130, GF180MCU, atau IHP SG13G2): belum dipilih.
 - Batas ukuran die dan jumlah sel dari dosen: belum diketahui.
 - Apakah FC + argmax (Target) muat dalam jadwal: tergantung MVP lolos testbench.
-- Akurasi model kecil ini setelah INT8: belum diukur.
+- Jumlah filter: F=1 (sekitar 85%) atau F=2 (sekitar 94%, siklus MAC dua kali lipat). Usulan: RTL memakai parameter `NUM_FILTERS`, MVP mulai dari 1.
+- Lebar akumulator: tetap 24 bit atau dikecilkan (terukur hanya butuh 14–16 bit).
 
 **Catatan perubahan** (tambah di bawah, format: tanggal · nama · perubahan)
 - 2026-11-30 · Deftrian · dokumen dibuat dari docs tim dan brief PDF dosen.
 - 2026-11-30 · Deftrian · nama anggota diisi: Labiib (datapath), Raenaldi (kontrol), Ardian (physical designer).
 - 2026-11-30 · Deftrian · repo tim dibuat (masih kosong): link di bagian 4.
+- 2026-11-30 · Deftrian · model Python, quantization INT8, bobot, dan golden vector di-push (commit 5a357a3). Bagian 7 diganti dengan kontrak aritmetika hasil model; akurasi INT8 sudah terukur.
