@@ -1,0 +1,19 @@
+{
+  "DESIGN_NAME": "top",
+  "VERILOG_FILES": [
+    "dir::../src/cnn_params_pkg.sv",
+    "dir::../src/datapath/*.sv",
+    "dir::../src/control/*.sv"
+  ],
+  "USE_SLANG": true,
+
+  "CLOCK_PORT": "clk",
+  "CLOCK_PERIOD": 20.0,
+
+  "FP_SIZING": "relative",
+  "FP_CORE_UTIL": 40,
+
+  "pdk::sky130*": {
+    "STD_CELL_LIBRARY": "sky130_fd_sc_hd"
+  }
+}
