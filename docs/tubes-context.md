@@ -88,7 +88,7 @@ Prinsip: jalankan LibreLane dengan MVP sedini mungkin karena iterasi DRC, LVS, d
 > Tandai peranmu saat memulai percakapan: **Peran saya: [ ... ]**. Nama panjang anggota selain Deftrian belum dicatat.
 
 ## 7. Kontrak aritmetika dan data
-Status: ditetapkan oleh verification engineer (Deftrian) dari model Python yang sudah dijalankan dan diukur (repo, commit `5a357a3`). Jumlah filter (F=1) dan lebar akumulator (24 bit, parameter) sudah disetujui Deftrian dan menunggu konfirmasi tim (bagian 3). Port per modul masih TBD.
+Status: ditetapkan oleh verification engineer (Deftrian) dari model Python yang sudah dijalankan dan diukur (repo, commit `5a357a3`). Jumlah filter (F=1) dan lebar akumulator (24 bit, parameter) sudah disetujui Deftrian dan menunggu konfirmasi tim (bagian 3). Port per modul: usulan di bagian 10 (belum beku).
 
 **Aturan aritmetika** (acuan: `tb/quantize_int8.py`; RTL harus bit-exact dengannya):
 1. Input: piksel integer 0–16 apa adanya (tanpa skala).
@@ -116,7 +116,7 @@ Rentang akumulator terukur pada seluruh 1.797 gambar: conv maksimum 14 bit signe
 - `tb/vectors/golden.txt`: 203 vektor (200 gambar test + 3 kasus tepi). Satu baris per vektor: `id label digit_hw px0..px63 acc0..acc9`, semua desimal dipisah spasi. `acc0..acc9` adalah skor FC yang harus sama persis dengan keluaran RTL. `label = -1` berarti kasus tepi tanpa label asli.
 - `tb/vectors/golden_debug.txt`: aktivasi setelah requant dan nilai pool sebelum requant per vektor, untuk melacak tahap yang meleset.
 
-**Masih usulan**: reset sinkron aktif tinggi (`rst`). Port per modul (`mac_int8`, `conv3x3`, `relu`, `maxpool2x2`, `fc_layer`, `argmax`, `top`): **TBD**; pemilik modul menulis tabel port (nama, arah, lebar), lalu dibekukan.
+**Masih usulan**: reset sinkron aktif tinggi (`rst`). Port per modul: lihat **bagian 10** (usulan dari verification engineer, belum beku). Pemilik modul mengoreksi atau menyetujui, lalu tabel dibekukan.
 
 ## 8. Aturan kerja agar dua Claude tetap selaras
 1. Dokumen ini adalah acuan. Bila Claude menemukan keputusan baru, ia menuliskannya sebagai satu baris usulan di bagian 9 dan pengguna membawanya ke tim. Jangan menganggap keputusan itu sah sebelum tim setuju.
@@ -132,6 +132,7 @@ Rentang akumulator terukur pada seluruh 1.797 gambar: conv maksimum 14 bit signe
 - Batas ukuran die dan jumlah sel untuk LibreLane dari dosen: belum diketahui (perlu ditanyakan ke dosen).
 - Apakah FC + argmax (Target) muat dalam jadwal: tergantung MVP lolos testbench.
 - Konfirmasi tim untuk keputusan F=1, `ACC_W` 24 bit sebagai parameter, dan FC + argmax lebih awal (bagian 3).
+- Persetujuan Labiib dan Raenaldi atas usulan arsitektur dan port di bagian 10 (terutama: `conv3x3` dan `fc_layer` sebagai unit pemilih operand kombinasional, MAC tunggal dimiliki top).
 
 **Catatan perubahan** (tambah di bawah, format: tanggal · nama · perubahan)
 - 2026-11-30 · Deftrian · dokumen dibuat dari docs tim dan brief PDF dosen.
@@ -139,3 +140,40 @@ Rentang akumulator terukur pada seluruh 1.797 gambar: conv maksimum 14 bit signe
 - 2026-11-30 · Deftrian · repo tim dibuat (masih kosong): link di bagian 4.
 - 2026-11-30 · Deftrian · model Python, quantization INT8, bobot, dan golden vector di-push (commit 5a357a3). Bagian 7 diganti dengan kontrak aritmetika hasil model; akurasi INT8 sudah terukur.
 - 2026-11-30 · Deftrian · menyetujui usulan: MVP F=1 dengan parameter `NUM_FILTERS`, akumulator 24 bit sebagai parameter `ACC_W`, FC + argmax dikerjakan lebih awal. Menunggu konfirmasi anggota lain.
+- 2026-12-01 · Deftrian · menambah bagian 10 (usulan port dan arsitektur modul). Belum beku; menunggu Labiib dan Raenaldi.
+
+## 10. Usulan arsitektur dan port modul (BELUM BEKU)
+Dibuat oleh verification engineer supaya RTL dan testbench memakai antarmuka yang sama. Pemilik modul boleh mengubah; setiap perubahan dikabarkan ke Deftrian agar testbench disesuaikan, lalu bagian ini dibekukan.
+
+**Prinsip.** Hanya ada satu `mac_int8` (keputusan beku bagian 3), jadi modul `conv3x3` dan `fc_layer` **tidak memiliki MAC sendiri**. Keduanya adalah unit pemilih operand kombinasional: diberi indeks, mengeluarkan piksel atau aktivasi, bobot, dan bias yang sesuai. FSM di `top` menghitung langkah dan mengirim operand ke satu MAC lewat mux. Semua modul memakai `clk` dan `rst` (sinkron, aktif tinggi) bila sekuensial. Parameter `ACC_W = 24`; `NUM_FILTERS`, `FC_IN`, `SHIFT` diambil dari `cnn_params_pkg`. Larik memakai unpacked array di port SystemVerilog.
+
+**Lebar indeks kanal**: `CH_W = (NUM_FILTERS > 1) ? $clog2(NUM_FILTERS) : 1` (agar tidak berlebar nol saat F=1).
+
+| Modul | Pemilik | Jenis | Port (arah, lebar) | Fungsi |
+|---|---|---|---|---|
+| `mac_int8` | Labiib | sekuensial | `clk` in, `rst` in, `init` in, `bias` in signed[ACC_W-1:0], `en` in, `a` in signed[7:0], `b` in signed[7:0], `acc` out signed[ACC_W-1:0] | `init`: `acc <= bias`. `en`: `acc <= acc + a*b`. Bila keduanya aktif, `init` menang. `rst`: `acc <= 0`. `acc` adalah keluaran register, nilainya berlaku 1 siklus setelah `init` atau `en`. |
+| `conv3x3` | Labiib | kombinasional | `img` in [7:0] x 64, `ch` in [CH_W-1:0], `row` in [2:0] (0..5), `col` in [2:0] (0..5), `k` in [3:0] (0..8), `pix` out signed[7:0], `wgt` out signed[7:0], `bias` out signed[ACC_W-1:0] | `pix = img[(row + k/3)*8 + col + k%3]`, `wgt = WC[ch][k]`, `bias = BC[ch]`. Piksel 0..16 muat di signed 8 bit. |
+| `relu` | Labiib | kombinasional | `din` in signed[ACC_W-1:0], `dout` out signed[ACC_W-1:0] | `max(din, 0)`. Sudah punya testbench PASS. |
+| `maxpool2x2` | Labiib | kombinasional | `a`,`b`,`c`,`d` in signed[ACC_W-1:0], `y` out signed[ACC_W-1:0] | maksimum 4 nilai (bertanda). Sudah punya testbench PASS. |
+| `requant` | Labiib | kombinasional | `p` in signed[ACC_W-1:0] (masukan >= 0), `a` out signed[7:0] | `a = min(p >>> SHIFT, 127)`. Keluaran 0..127. |
+| `fc_layer` | Raenaldi | kombinasional | `act` in signed[7:0] x FC_IN, `cls` in [3:0] (0..9), `idx` in [IDX_W-1:0] (0..FC_IN-1), `a` out signed[7:0], `w` out signed[7:0], `bias` out signed[ACC_W-1:0] | `a = act[idx]`, `w = WF[idx][cls]`, `bias = BF[cls]`. `IDX_W = $clog2(FC_IN)` (minimal 1). |
+| `argmax` | Raenaldi | kombinasional | `score` in signed[ACC_W-1:0] x 10, `digit` out [3:0] | indeks skor terbesar; bila seri, indeks terkecil menang. |
+| `top` | Raenaldi | sekuensial | `clk` in, `rst` in, `pix_in` in [7:0], `pix_valid` in, `start` in, `digit` out [3:0], `done` out, `score` out signed[ACC_W-1:0] x 10 | Lihat protokol di bawah. `score` untuk verifikasi (boleh dibiarkan tidak terhubung di wrapper FPGA). |
+
+**Protokol `top`** (usulan):
+1. Setelah `rst`, tulis 64 piksel dengan `pix_valid = 1`, satu piksel per siklus, urutan `idx = baris*8 + kolom` (0 sampai 63).
+2. Satu siklus pulsa `start` setelah piksel ke-64.
+3. FSM mengerjakan, untuk tiap posisi pool `(pi, pj)` dan kanal `ch`, empat posisi conv `(2pi+dy, 2pj+dx)`: `init` MAC dengan bias, 9 langkah `en` memakai `conv3x3`, `relu`, simpan empat hasil, `maxpool2x2`, `requant`, simpan ke memori aktivasi pada `idx = (pi*3 + pj)*F + ch`. Lalu FC: untuk tiap kelas 0..9, `init` dengan `BF`, `FC_IN` langkah `en` memakai `fc_layer`, simpan skor. Terakhir `argmax`.
+4. `done` berupa pulsa 1 siklus saat `digit` dan `score` valid; keduanya tertahan sampai `start` berikutnya.
+5. Batas waktu untuk testbench: `done` harus muncul dalam 1000 siklus setelah `start` (perkiraan 414 siklus MAC untuk F=1 ditambah overhead; angka terukur menyusul).
+
+**Pemetaan testbench** (tanggung jawab Deftrian):
+| Modul | Testbench | Status |
+|---|---|---|
+| `relu`, `maxpool2x2` | `tb/tb_relu.sv`, `tb/tb_maxpool2x2.sv` | PASS (placeholder), push commit 79dbef7 |
+| `requant` | vektor acak + tepi (0, 63, 64, 8128, 8191, 100000) | direncanakan |
+| `conv3x3` | semua posisi, kanal, dan `k` dibandingkan dengan Python; jumlah 9 operand + bias harus sama dengan akumulator conv dari model Python (vektor khusus dibuat Deftrian; `golden.txt` hanya memuat skor FC) | direncanakan |
+| `mac_int8` | deret `init`/`en` acak dibandingkan dengan model Python; tes prioritas `init` dan `rst` | direncanakan |
+| `fc_layer`, `argmax` | operand dibandingkan dengan Python; tes seri untuk `argmax` | direncanakan |
+| `top` | 203 vektor `tb/vectors/golden.txt`: `score` harus sama persis dengan `acc0..acc9`, `digit` dengan `digit_hw`; cakupan state dan transisi FSM | direncanakan |
+
