@@ -8,7 +8,7 @@
   "USE_SLANG": true,
 
   "CLOCK_PORT": "clk",
-  "CLOCK_PERIOD": 20.0,
+  "CLOCK_PERIOD": 33.333,
 
   "FP_SIZING": "relative",
   "FP_CORE_UTIL": 40,

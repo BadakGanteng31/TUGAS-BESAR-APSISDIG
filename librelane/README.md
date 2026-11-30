@@ -34,7 +34,7 @@ GDS ada di `librelane/runs/RUN_.../final/gds/top.gds`, buka dengan `klayout`.
 | Isi | Nilai sekarang | Alasan / yang perlu dikonfirmasi |
 |---|---|---|
 | PDK | Sky130 (`sky130_fd_sc_hd`) | Usulan Ardian; sudah terbukti jalan (smoke test + contoh spm bersih) |
-| Target clock | 20 ns (50 MHz) | Belum ditetapkan tim. 50 MHz = clock umum board DE-series; samakan dengan target FPGA |
+| Target clock ASIC | 33,333 ns (30 MHz) | Usulan Ardian berbasis data (lihat "Timing closure" di bawah). FPGA tetap 50 MHz (CLOCK_50 DE1-SoC) |
 | Utilization core | 40 % | Titik awal aman; dinaikkan setelah run pertama bersih |
 
 ## Lokasi RTL yang dibaca
@@ -46,3 +46,19 @@ Selama `src/datapath/` masih kosong, LibreLane berhenti dengan error "file tidak
 Antarmuka v2 menghapus port `score` dari `top`, jadi `top` hanya punya sekitar 17 pin
 (`clk`, `rst`, `pix_in[7:0]`, `pix_valid`, `start`, `digit[3:0]`, `done`). Ukuran die kemungkinan
 ditentukan logika (register gambar 64×8 + MAC), bukan I/O. Angka pastinya dari run pertama.
+
+## Timing closure: kenapa 30 MHz (uji coba 2026-12-01, RTL kontrol + stub datapath)
+| Percobaan | Clock | Setup slack corner terburuk (ss_100C_1v60) | Semua corner lolos? |
+|---|---|---|---|
+| Config dasar | 50 MHz | -1,68 ns | tidak |
+| SYNTH_STRATEGY DELAY 1 + MAX_FANOUT 6 + repair setelah GRT | 50 MHz | -2,81 ns | tidak (luas +31%) |
+| PNR_CORNERS ss/tt/ff | 50 MHz | -1,68 ns (netlist identik dengan config dasar) | tidak |
+| Tanpa sel delay (clkdlybuf4s*, dlymetal6s*) | 50 MHz | -2,33 ns | tidak |
+| Config dasar | 40 MHz | -2,26 ns | tidak |
+| **Config dasar** | **30 MHz** | **+0,83 ns** | **ya** (hold +0,11 ns) |
+
+Jalur kritis: `j[3]`/`k[3]` (indeks FSM) -> pemilih operand -> perkalian 8x8 -> penjumlahan 24 bit -> `acc[23]`.
+Resizer OpenROAD sudah memperbaiki semua corner sejak config dasar (447 sel diperbesar, 52 buffer);
+perbaikan lewat alat tidak cukup, jadi target clock diturunkan. Pipeline MAC = opsi nilai tambah bila waktu ada.
+Sisa slack di 30 MHz tipis dan diukur dengan stub: bila RTL datapath resmi lebih lambat, cadangan 25 MHz (CLOCK_PERIOD 40).
+Pelanggaran max slew (~785, sebagian besar di corner ss) masih ada; dibahas di laporan.
