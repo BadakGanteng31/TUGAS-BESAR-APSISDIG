@@ -36,6 +36,7 @@ Tingkatan cakupan:
 - **MVP memakai F=1 filter.** RTL ditulis dengan parameter `NUM_FILTERS`; naik ke F=2 (sekitar 94%) hanya bila MVP sudah lolos testbench dan waktu tersisa. (Disetujui tim, 2026-12-01.)
 - **Akumulator tetap 24 bit untuk W12**, ditulis sebagai parameter `ACC_W`. Setelah GDS bersih, Ardian menjalankan LibreLane sekali lagi dengan lebar lebih kecil (misalnya 18 bit) sebagai bahan analisis luas dan daya di laporan. (Disetujui tim, 2026-12-01.)
 - FC + argmax dikerjakan lebih awal, tidak menunggu "kalau sempat", karena hanya 90 siklus MAC tambahan di MAC yang sama dan baru dengan itu sistem mengeluarkan digit. (Disetujui tim, 2026-12-01.)
+- **Arsitektur dan port modul seperti bagian 10**: satu `mac_int8` dimiliki `top`; `conv3x3` dan `fc_layer` adalah unit pemilih operand kombinasional; `requant` modul tersendiri milik Labiib; reset sinkron aktif tinggi. (Disetujui Labiib dan Raenaldi, dilaporkan Deftrian, 2026-12-01.)
 
 ## 4. Aturan dari brief dosen
 **RTL dan verifikasi**
@@ -88,7 +89,7 @@ Prinsip: jalankan LibreLane dengan MVP sedini mungkin karena iterasi DRC, LVS, d
 > Tandai peranmu saat memulai percakapan: **Peran saya: [ ... ]**. Nama panjang anggota selain Deftrian belum dicatat.
 
 ## 7. Kontrak aritmetika dan data
-Status: ditetapkan oleh verification engineer (Deftrian) dari model Python yang sudah dijalankan dan diukur (repo, commit `5a357a3`). Jumlah filter (F=1) dan lebar akumulator (24 bit, parameter) sudah disetujui tim (bagian 3). Port per modul: usulan di bagian 10 (belum beku).
+Status: ditetapkan oleh verification engineer (Deftrian) dari model Python yang sudah dijalankan dan diukur (repo, commit `5a357a3`). Jumlah filter (F=1) dan lebar akumulator (24 bit, parameter) sudah disetujui tim (bagian 3). Port per modul: bagian 10 (disetujui Labiib dan Raenaldi, 2026-12-01).
 
 **Aturan aritmetika** (acuan: `tb/quantize_int8.py`; RTL harus bit-exact dengannya):
 1. Input: piksel integer 0–16 apa adanya (tanpa skala).
@@ -116,7 +117,7 @@ Rentang akumulator terukur pada seluruh 1.797 gambar: conv maksimum 14 bit signe
 - `tb/vectors/golden.txt`: 203 vektor (200 gambar test + 3 kasus tepi). Satu baris per vektor: `id label digit_hw px0..px63 acc0..acc9`, semua desimal dipisah spasi. `acc0..acc9` adalah skor FC yang harus sama persis dengan keluaran RTL. `label = -1` berarti kasus tepi tanpa label asli.
 - `tb/vectors/golden_debug.txt`: aktivasi setelah requant dan nilai pool sebelum requant per vektor, untuk melacak tahap yang meleset.
 
-**Masih usulan**: reset sinkron aktif tinggi (`rst`). Port per modul: lihat **bagian 10** (usulan dari verification engineer, belum beku). Pemilik modul mengoreksi atau menyetujui, lalu tabel dibekukan.
+**Reset dan port**: reset sinkron aktif tinggi (`rst`). Port per modul dan protokol `top`: lihat **bagian 10** (disetujui Labiib dan Raenaldi, dilaporkan Deftrian, 2026-12-01).
 
 ## 8. Aturan kerja agar dua Claude tetap selaras
 1. Dokumen ini adalah acuan. Bila Claude menemukan keputusan baru, ia menuliskannya sebagai satu baris usulan di bagian 9 dan pengguna membawanya ke tim. Jangan menganggap keputusan itu sah sebelum tim setuju.
@@ -131,7 +132,6 @@ Rentang akumulator terukur pada seluruh 1.797 gambar: conv maksimum 14 bit signe
 - PDK yang dipakai (Sky130, GF180MCU, atau IHP SG13G2): belum dipilih.
 - Batas ukuran die dan jumlah sel untuk LibreLane dari dosen: belum diketahui (perlu ditanyakan ke dosen).
 - Apakah FC + argmax (Target) muat dalam jadwal: tergantung MVP lolos testbench.
-- Persetujuan Labiib dan Raenaldi atas usulan arsitektur dan port di bagian 10 (terutama: `conv3x3` dan `fc_layer` sebagai unit pemilih operand kombinasional, MAC tunggal dimiliki top).
 
 **Catatan perubahan** (tambah di bawah, format: tanggal · nama · perubahan)
 - 2026-11-30 · Deftrian · dokumen dibuat dari docs tim dan brief PDF dosen.
@@ -141,9 +141,10 @@ Rentang akumulator terukur pada seluruh 1.797 gambar: conv maksimum 14 bit signe
 - 2026-11-30 · Deftrian · menyetujui usulan: MVP F=1 dengan parameter `NUM_FILTERS`, akumulator 24 bit sebagai parameter `ACC_W`, FC + argmax dikerjakan lebih awal. Menunggu konfirmasi anggota lain.
 - 2026-12-01 · Deftrian · tim menyetujui tiga keputusan di bagian 3 (F=1, `ACC_W` 24 bit parameter, FC + argmax lebih awal); label "menunggu konfirmasi" dihapus. Dilaporkan oleh Deftrian; belum ada catatan tertulis per anggota.
 - 2026-12-01 · Deftrian · menambah bagian 10 (usulan port dan arsitektur modul). Belum beku; menunggu Labiib dan Raenaldi.
+- 2026-12-01 · Deftrian · Labiib dan Raenaldi menyetujui bagian 10 (arsitektur, port, protokol `top`); bagian itu dianggap beku. Dilaporkan oleh Deftrian; belum ada catatan tertulis per anggota.
 
-## 10. Usulan arsitektur dan port modul (BELUM BEKU)
-Dibuat oleh verification engineer supaya RTL dan testbench memakai antarmuka yang sama. Pemilik modul boleh mengubah; setiap perubahan dikabarkan ke Deftrian agar testbench disesuaikan, lalu bagian ini dibekukan.
+## 10. Arsitektur dan port modul (DISETUJUI 2026-12-01)
+Dibuat oleh verification engineer supaya RTL dan testbench memakai antarmuka yang sama. Disetujui Labiib dan Raenaldi (dilaporkan Deftrian). Perubahan setelah ini dikabarkan ke semua anggota (bagian 8, poin 2) dan dicatat di bagian 9, terutama ke Deftrian agar testbench disesuaikan.
 
 **Prinsip.** Hanya ada satu `mac_int8` (keputusan beku bagian 3), jadi modul `conv3x3` dan `fc_layer` **tidak memiliki MAC sendiri**. Keduanya adalah unit pemilih operand kombinasional: diberi indeks, mengeluarkan piksel atau aktivasi, bobot, dan bias yang sesuai. FSM di `top` menghitung langkah dan mengirim operand ke satu MAC lewat mux. Semua modul memakai `clk` dan `rst` (sinkron, aktif tinggi) bila sekuensial. Parameter `ACC_W = 24`; `NUM_FILTERS`, `FC_IN`, `SHIFT` diambil dari `cnn_params_pkg`. Larik memakai unpacked array di port SystemVerilog.
 
@@ -160,7 +161,7 @@ Dibuat oleh verification engineer supaya RTL dan testbench memakai antarmuka yan
 | `argmax` | Raenaldi | kombinasional | `score` in signed[ACC_W-1:0] x 10, `digit` out [3:0] | indeks skor terbesar; bila seri, indeks terkecil menang. |
 | `top` | Raenaldi | sekuensial | `clk` in, `rst` in, `pix_in` in [7:0], `pix_valid` in, `start` in, `digit` out [3:0], `done` out, `score` out signed[ACC_W-1:0] x 10 | Lihat protokol di bawah. `score` untuk verifikasi (boleh dibiarkan tidak terhubung di wrapper FPGA). |
 
-**Protokol `top`** (usulan):
+**Protokol `top`** (disetujui):
 1. Setelah `rst`, tulis 64 piksel dengan `pix_valid = 1`, satu piksel per siklus, urutan `idx = baris*8 + kolom` (0 sampai 63).
 2. Satu siklus pulsa `start` setelah piksel ke-64.
 3. FSM mengerjakan, untuk tiap posisi pool `(pi, pj)` dan kanal `ch`, empat posisi conv `(2pi+dy, 2pj+dx)`: `init` MAC dengan bias, 9 langkah `en` memakai `conv3x3`, `relu`, simpan empat hasil, `maxpool2x2`, `requant`, simpan ke memori aktivasi pada `idx = (pi*3 + pj)*F + ch`. Lalu FC: untuk tiap kelas 0..9, `init` dengan `BF`, `FC_IN` langkah `en` memakai `fc_layer`, simpan skor. Terakhir `argmax`.
