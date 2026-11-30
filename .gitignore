@@ -34,3 +34,4 @@ librelane/runs/*
 .vscode/
 *.swp
 tb/*.vcd
+fpga/*.vcd

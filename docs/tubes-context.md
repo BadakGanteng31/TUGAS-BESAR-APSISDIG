@@ -139,3 +139,7 @@ Rentang akumulator terukur pada seluruh 1.797 gambar: conv maksimum 14 bit signe
 - 2026-11-30 · Deftrian · repo tim dibuat (masih kosong): link di bagian 4.
 - 2026-11-30 · Deftrian · model Python, quantization INT8, bobot, dan golden vector di-push (commit 5a357a3). Bagian 7 diganti dengan kontrak aritmetika hasil model; akurasi INT8 sudah terukur.
 - 2026-11-30 · Deftrian · menyetujui usulan: MVP F=1 dengan parameter `NUM_FILTERS`, akumulator 24 bit sebagai parameter `ACC_W`, FC + argmax dikerjakan lebih awal. Menunggu konfirmasi anggota lain.
+- 2026-12-01 · Raenaldi · cabang `rae-task`: RTL kontrol (`src/control/`), wrapper DESim (`fpga/`), testbench pengembang. Lolos bit-exact terhadap `tb/vectors/golden.txt` (203 vektor). Rincian di `docs/antarmuka_kontrol.md`.
+- 2026-12-01 · Raenaldi · USULAN (belum disetujui tim): port semua modul seperti `docs/antarmuka_kontrol.md` bagian 3; `relu` versi kontrol berbeda dengan placeholder `tb/ref/relu.sv`, Labiib dan Deftrian perlu cek bagian 3.3.
+- 2026-12-01 · Raenaldi · USULAN: requant di `relu` sebelum max-pool (hasil sama dengan kontrak bagian 7 karena monoton); `digit` valid satu siklus setelah `done`.
+- 2026-12-01 · Raenaldi · temuan: `read_verilog` Yosys gagal membaca `src/cnn_params_pkg.sv` (array `localparam`); `read_slang` berhasil. Perlu dicek di alur LibreLane (Ardian).
