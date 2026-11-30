@@ -4,10 +4,18 @@
 | File | Fungsi |
 |---|---|
 | `config.json` | Konfigurasi LibreLane untuk core `top` (TEMPLATE, lihat asumsi di bawah) |
+| `run_final.sh` | Satu perintah: run LibreLane + analisis + gambar layout |
 | `scripts/analisis_log.py` | Meringkas satu run menjadi tabel Markdown sesuai checklist analisis brief (hal. 7) |
 | `runs/` | Hasil run. Brief meminta run dengan datetime terbaru ikut di repo |
 
 ## Menjalankan (di Ubuntu/WSL)
+Cara singkat (run + analisis + gambar layout sekaligus):
+```bash
+cd ~/TUGAS-BESAR-APSISDIG && bash librelane/run_final.sh
+```
+Skrip menolak jalan selama `src/datapath/` kosong, supaya GDS final tidak dibuat dari stub.
+
+Cara manual:
 ```bash
 cd ~/librelane && nix-shell                  # masuk lingkungan LibreLane (sekali per terminal)
 cd ~/TUGAS-BESAR-APSISDIG

@@ -105,6 +105,23 @@ def parse_power(rpt):
     return rows or None
 
 
+def reg_name(run, inst):
+    """Nama sinyal RTL yang dikeluarkan flip-flop `inst` (pin Q) menurut netlist final.
+    Contoh: _5183_ -> acc[23]. Mengembalikan None bila tidak ketemu (mis. titik awal berupa port)."""
+    nl = sorted(glob.glob(os.path.join(run, "final", "nl", "*.nl.v")))
+    if not nl or not re.fullmatch(r"[\w\[\]\\.$]+", inst):
+        return None
+    try:
+        text = open(nl[0]).read()
+    except OSError:
+        return None
+    m = re.search(r"\s" + re.escape(inst) + r"\s*\((.*?)\);", text, re.S)
+    if not m:
+        return None
+    q = re.search(r"\.Q\(\s*\\?(\S+?)\s*\)", m.group(1))
+    return q.group(1) if q else None
+
+
 def is_ff(cell):
     return bool(re.search(r"__(df|edf|sdf|dl|sdl)", cell))
 
@@ -194,11 +211,15 @@ def build(run):
         w("")
 
     sta = find_step(run, "openroad-stapostpnr")
-    cp = parse_critical_path(os.path.join(sta, CORNER_NOM, "max.rpt")) if sta else None
+    # jalur kritis diambil dari corner dengan setup slack terburuk (yang menentukan Fmax)
+    worst = min(corners, key=lambda c: m.get(f"timing__setup__ws__corner:{c}", float("inf"))) if corners else CORNER_NOM
+    cp = parse_critical_path(os.path.join(sta, worst, "max.rpt")) if sta else None
     if cp:
-        w(f"**Jalur kritis setup** (corner `{CORNER_NOM}`):\n")
-        w(f"- Titik awal: `{cp['start']}`")
-        w(f"- Titik akhir: `{cp['end']}`")
+        w(f"**Jalur kritis setup** (corner terburuk `{worst}`):\n")
+        for lbl, key in (("Titik awal", "start"), ("Titik akhir", "end")):
+            inst = cp[key].split("(")[0]
+            rtl = reg_name(run, inst)
+            w(f"- {lbl}: `{cp[key]}`" + (f" → register RTL **`{rtl}`**" if rtl else ""))
         w(f"- Waktu tiba data: {fmt(cp['arrival'])} ns, slack: {fmt(cp['slack'])} ns ({cp['status']})\n")
         if cp["cells"]:
             w("| # | Instance | Sel standar | Delay (ns) |\n|---|---|---|---|")
