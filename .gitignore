@@ -33,3 +33,4 @@ librelane/runs/*
 .DS_Store
 .vscode/
 *.swp
+tb/*.vcd
