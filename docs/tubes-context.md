@@ -19,7 +19,7 @@ Alur data:
 - Dataset: UCI Optical Recognition of Handwritten Digits. Salinan di scikit-learn (`load_digits`): 1.797 sampel, 10 kelas, nilai piksel 0–16.
 - Bobot: konstan di dalam RTL (tanpa SRAM), hasil training di Python lalu di-quantize ke INT8.
 - Satu MAC serial dipakai bergantian. Akumulator 24 bit. Register gambar 64×8 bit (sekitar 512 flip-flop).
-- Perkiraan sekitar 414 siklus MAC per gambar (324 untuk conv + 90 untuk FC). Ini perkiraan dari arsitektur, belum diukur.
+- 414 siklus MAC per gambar (324 untuk conv + 90 untuk FC). Dengan tulis-balik dan DONE, komputasi 470 siklus per gambar, ditambah 64 siklus memuat piksel (dicek oleh `tb/tb_top_dev.sv` milik Raenaldi; PASS pada run Deftrian, 1 Des 2026).
 - Antarmuka top-level (usulan awal): `clk`, `rst`, `pix_in[7:0]`, `pix_valid`, `start`, `digit[3:0]`, `done`.
 
 Tingkatan cakupan:
@@ -36,7 +36,7 @@ Tingkatan cakupan:
 - **MVP memakai F=1 filter.** RTL ditulis dengan parameter `NUM_FILTERS`; naik ke F=2 (sekitar 94%) hanya bila MVP sudah lolos testbench dan waktu tersisa. (Disetujui tim, 2026-12-01.)
 - **Akumulator tetap 24 bit untuk W12**, ditulis sebagai parameter `ACC_W`. Setelah GDS bersih, Ardian menjalankan LibreLane sekali lagi dengan lebar lebih kecil (misalnya 18 bit) sebagai bahan analisis luas dan daya di laporan. (Disetujui tim, 2026-12-01.)
 - FC + argmax dikerjakan lebih awal, tidak menunggu "kalau sempat", karena hanya 90 siklus MAC tambahan di MAC yang sama dan baru dengan itu sistem mengeluarkan digit. (Disetujui tim, 2026-12-01.)
-- **Arsitektur dan port modul seperti bagian 10**: satu `mac_int8` dimiliki `top`; `conv3x3` dan `fc_layer` adalah unit pemilih operand kombinasional; `requant` modul tersendiri milik Labiib; reset sinkron aktif tinggi. (Disetujui Labiib dan Raenaldi, dilaporkan Deftrian, 2026-12-01.)
+- **Arsitektur dan port modul seperti bagian 10** (versi 2, mengikuti `docs/antarmuka_kontrol.md` milik Raenaldi): satu `mac_int8` dipakai bergantian oleh conv dan FC; `conv3x3` adalah generator alamat + ROM bobot; `relu` sudah termasuk requant (8 bit keluar); `maxpool2x2` berjalan (4 masukan berurutan); reset sinkron aktif tinggi. (Disetujui tim, dilaporkan Deftrian, 2026-12-01.)
 
 ## 4. Aturan dari brief dosen
 **RTL dan verifikasi**
@@ -96,7 +96,7 @@ Status: ditetapkan oleh verification engineer (Deftrian) dari model Python yang 
 2. Conv: `acc_c = Σ(9 posisi) piksel × WC[ch][ky*3+kx] + BC[ch]`. Bobot INT8 signed, bias di domain akumulator.
 3. ReLU: `max(acc_c, 0)`.
 4. Max-pool 2×2: maksimum dari 4 nilai (blok tanpa overlap, 6×6 menjadi 3×3).
-5. Requantize: `a = min(p >> SHIFT, 127)`; geser kanan aritmetika (dibulatkan ke bawah), saturasi atas 127. `SHIFT = 6` untuk semua F yang dicoba.
+5. Requantize: `a = min(p >> SHIFT, 127)`; geser kanan aritmetika (dibulatkan ke bawah), saturasi atas 127. `SHIFT = 6` untuk semua F yang dicoba. Di RTL, requant dilakukan di modul `relu` sebelum max-pool; hasilnya sama dengan urutan kontrak karena fungsinya monoton tidak turun.
 6. FC: `acc_f[k] = Σ a[idx] × WF[idx][k] + BF[k]`.
 7. Argmax: indeks `acc_f` terbesar; bila seri, indeks **terkecil** menang.
 
@@ -132,6 +132,10 @@ Rentang akumulator terukur pada seluruh 1.797 gambar: conv maksimum 14 bit signe
 - PDK yang dipakai (Sky130, GF180MCU, atau IHP SG13G2): belum dipilih.
 - Batas ukuran die dan jumlah sel untuk LibreLane dari dosen: belum diketahui (perlu ditanyakan ke dosen).
 - Apakah FC + argmax (Target) muat dalam jadwal: tergantung MVP lolos testbench.
+- `read_verilog` bawaan Yosys gagal membaca array `localparam` di `src/cnn_params_pkg.sv`; regresi Raenaldi memakai frontend `slang`. Alur LibreLane perlu frontend yang sama atau bentuk paket lain (Ardian dan Deftrian).
+- RTL kontrol memakai lebar 24 bit tetap, belum parameter `ACC_W`; rancangan hanya mendukung F=1 (bias conv `BC[0]`). Perlu dibuka lagi bila memakai F=2 atau akumulator lebih sempit (Raenaldi dan Labiib).
+- Demo belum dijalankan di DESim sungguhan (butuh ModelSim-FPGA atau Questa-FPGA); sejauh ini wrapper diuji dengan iverilog (Raenaldi).
+- Berkas contoh `pwm_core` dari dosen belum ada di repo; sumbernya belum diketahui (Deftrian cek PDF brief atau grup kelas, untuk Ardian).
 
 **Catatan perubahan** (tambah di bawah, format: tanggal · nama · perubahan)
 - 2026-11-30 · Deftrian · dokumen dibuat dari docs tim dan brief PDF dosen.
@@ -142,39 +146,34 @@ Rentang akumulator terukur pada seluruh 1.797 gambar: conv maksimum 14 bit signe
 - 2026-12-01 · Deftrian · tim menyetujui tiga keputusan di bagian 3 (F=1, `ACC_W` 24 bit parameter, FC + argmax lebih awal); label "menunggu konfirmasi" dihapus. Dilaporkan oleh Deftrian; belum ada catatan tertulis per anggota.
 - 2026-12-01 · Deftrian · menambah bagian 10 (usulan port dan arsitektur modul). Belum beku; menunggu Labiib dan Raenaldi.
 - 2026-12-01 · Deftrian · Labiib dan Raenaldi menyetujui bagian 10 (arsitektur, port, protokol `top`); bagian itu dianggap beku. Dilaporkan oleh Deftrian; belum ada catatan tertulis per anggota.
+- 2026-12-01 · Deftrian · branch `rae-task` (RTL kontrol Raenaldi, commit b96caa7) memuat antarmuka yang berbeda dari bagian 10 versi 1. Tim memutuskan mengikuti rancangan Raenaldi; bagian 10 ditulis ulang (versi 2). `requant` sebagai modul tersendiri dihapus (jadi bagian `relu`); `top` tanpa keluaran `score`. Dilaporkan oleh Deftrian. Deftrian menjalankan `tb_top_dev` di Verilator: PASS, 203 vektor, 172/200 sesuai label.
 
-## 10. Arsitektur dan port modul (DISETUJUI 2026-12-01)
-Dibuat oleh verification engineer supaya RTL dan testbench memakai antarmuka yang sama. Disetujui Labiib dan Raenaldi (dilaporkan Deftrian). Perubahan setelah ini dikabarkan ke semua anggota (bagian 8, poin 2) dan dicatat di bagian 9, terutama ke Deftrian agar testbench disesuaikan.
+## 10. Arsitektur dan port modul (versi 2, DISETUJUI 2026-12-01)
+Sumber: `docs/antarmuka_kontrol.md` (Raenaldi, branch `rae-task` lalu `main`), diselaraskan dengan kontrak aritmetika bagian 7. Menggantikan versi 1 yang ditulis Deftrian (lihat catatan perubahan). Disetujui tim (dilaporkan Deftrian). Perubahan setelah ini dikabarkan ke semua anggota (bagian 8, poin 2) dan dicatat di bagian 9. Diagram blok, diagram state, tabel transisi, dan wrapper FPGA ada di `docs/antarmuka_kontrol.md`.
 
-**Prinsip.** Hanya ada satu `mac_int8` (keputusan beku bagian 3), jadi modul `conv3x3` dan `fc_layer` **tidak memiliki MAC sendiri**. Keduanya adalah unit pemilih operand kombinasional: diberi indeks, mengeluarkan piksel atau aktivasi, bobot, dan bias yang sesuai. FSM di `top` menghitung langkah dan mengirim operand ke satu MAC lewat mux. Semua modul memakai `clk` dan `rst` (sinkron, aktif tinggi) bila sekuensial. Parameter `ACC_W = 24`; `NUM_FILTERS`, `FC_IN`, `SHIFT` diambil dari `cnn_params_pkg`. Larik memakai unpacked array di port SystemVerilog.
-
-**Lebar indeks kanal**: `CH_W = (NUM_FILTERS > 1) ? $clog2(NUM_FILTERS) : 1` (agar tidak berlebar nol saat F=1).
+**Prinsip.** Satu `mac_int8` (keputusan beku bagian 3) dipakai bergantian oleh conv dan FC; `top` memuat register gambar (64×8), register fitur (9×8), mux operand, dan bias conv. Konvolusi dihitung per jendela pool, sehingga max-pool berjalan tanpa buffer 6×6. Semua modul sekuensial memakai `clk` dan `rst` (sinkron, aktif tinggi). Lebar akumulator 24 bit tetap di RTL kontrol; `NUM_FILTERS`, `SHIFT` dari `cnn_params_pkg`.
 
 | Modul | Pemilik | Jenis | Port (arah, lebar) | Fungsi |
 |---|---|---|---|---|
-| `mac_int8` | Labiib | sekuensial | `clk` in, `rst` in, `init` in, `bias` in signed[ACC_W-1:0], `en` in, `a` in signed[7:0], `b` in signed[7:0], `acc` out signed[ACC_W-1:0] | `init`: `acc <= bias`. `en`: `acc <= acc + a*b`. Bila keduanya aktif, `init` menang. `rst`: `acc <= 0`. `acc` adalah keluaran register, nilainya berlaku 1 siklus setelah `init` atau `en`. |
-| `conv3x3` | Labiib | kombinasional | `img` in [7:0] x 64, `ch` in [CH_W-1:0], `row` in [2:0] (0..5), `col` in [2:0] (0..5), `k` in [3:0] (0..8), `pix` out signed[7:0], `wgt` out signed[7:0], `bias` out signed[ACC_W-1:0] | `pix = img[(row + k/3)*8 + col + k%3]`, `wgt = WC[ch][k]`, `bias = BC[ch]`. Piksel 0..16 muat di signed 8 bit. |
-| `relu` | Labiib | kombinasional | `din` in signed[ACC_W-1:0], `dout` out signed[ACC_W-1:0] | `max(din, 0)`. Sudah punya testbench PASS. |
-| `maxpool2x2` | Labiib | kombinasional | `a`,`b`,`c`,`d` in signed[ACC_W-1:0], `y` out signed[ACC_W-1:0] | maksimum 4 nilai (bertanda). Sudah punya testbench PASS. |
-| `requant` | Labiib | kombinasional | `p` in signed[ACC_W-1:0] (masukan >= 0), `a` out signed[7:0] | `a = min(p >>> SHIFT, 127)`. Keluaran 0..127. |
-| `fc_layer` | Raenaldi | kombinasional | `act` in signed[7:0] x FC_IN, `cls` in [3:0] (0..9), `idx` in [IDX_W-1:0] (0..FC_IN-1), `a` out signed[7:0], `w` out signed[7:0], `bias` out signed[ACC_W-1:0] | `a = act[idx]`, `w = WF[idx][cls]`, `bias = BF[cls]`. `IDX_W = $clog2(FC_IN)` (minimal 1). |
-| `argmax` | Raenaldi | kombinasional | `score` in signed[ACC_W-1:0] x 10, `digit` out [3:0] | indeks skor terbesar; bila seri, indeks terkecil menang. |
-| `top` | Raenaldi | sekuensial | `clk` in, `rst` in, `pix_in` in [7:0], `pix_valid` in, `start` in, `digit` out [3:0], `done` out, `score` out signed[ACC_W-1:0] x 10 | Lihat protokol di bawah. `score` untuk verifikasi (boleh dibiarkan tidak terhubung di wrapper FPGA). |
+| `top` | Raenaldi | sekuensial | `clk` in, `rst` in, `pix_in` in [7:0], `pix_valid` in, `start` in, `digit` out [3:0], `done` out | Core. Muat 64 piksel (boleh berjeda), `start`, inferensi. `done` pulsa 1 siklus; `digit` valid di siklus **setelah** `done` dan bertahan sampai `done` berikutnya. `start` saat sibuk diabaikan. |
+| `ctrl_fsm` | Raenaldi | sekuensial | `clk`,`rst`,`start`,`pix_valid` in; `img_we` out; `img_waddr` out [5:0]; `oy`,`ox` out [2:0]; `k`,`j` out [3:0]; `sel_fc`,`mac_en`,`mac_clr`,`pool_en`,`pool_clr`,`feat_we`,`am_en`,`am_clr`,`done` out | FSM 8 state: IDLE, LOAD, CONV, CONV_WB, POOL_WB, FC, FC_WB, DONE |
+| `fc_layer` | Raenaldi | kombinasional | `j`,`i` in [3:0]; `w` out signed[7:0]; `bias` out signed[23:0] | ROM `WF[i][j]`, `BF[j]` dari `cnn_params_pkg` |
+| `argmax` | Raenaldi | sekuensial | `clk`,`rst`,`en`,`clr` in; `score` in signed[23:0]; `idx` in [3:0]; `best_idx` out [3:0] | argmax berjalan atas 10 skor; seri: indeks terkecil menang |
+| `mac_int8` | Labiib | sekuensial | `clk`,`rst`,`en`,`clr` in; `init` in signed[23:0]; `a`,`b` in signed[7:0]; `acc` out signed[23:0] | `rst`: `acc<=0`. `en&clr`: `acc<=init+a*b`. `en&!clr`: `acc<=acc+a*b`. `en=0`: tahan. `acc` registered. |
+| `conv3x3` | Labiib | kombinasional | `oy`,`ox` in [2:0] (0..5); `k` in [3:0] (0..8); `pix_addr` out [5:0]; `w` out signed[7:0] | `pix_addr=(oy+ky)*8+(ox+kx)`, `k=ky*3+kx`; `w=WC[0][k]` (F=1) |
+| `relu` | Labiib | kombinasional | `acc` in signed[23:0]; `q` out signed[7:0] | `q=min(127, max(0,acc)>>>SHIFT)` (ReLU + requant) |
+| `maxpool2x2` | Labiib | sekuensial | `clk`,`rst`,`en`,`clr` in; `din` in signed[7:0]; `dout` out signed[7:0] | `rst`: `dout<=0`. `en&clr`: `dout<=din`. `en&!clr`: `dout<=max(dout,din)`. `en=0`: tahan. |
 
-**Protokol `top`** (disetujui):
-1. Setelah `rst`, tulis 64 piksel dengan `pix_valid = 1`, satu piksel per siklus, urutan `idx = baris*8 + kolom` (0 sampai 63).
-2. Satu siklus pulsa `start` setelah piksel ke-64.
-3. FSM mengerjakan, untuk tiap posisi pool `(pi, pj)` dan kanal `ch`, empat posisi conv `(2pi+dy, 2pj+dx)`: `init` MAC dengan bias, 9 langkah `en` memakai `conv3x3`, `relu`, simpan empat hasil, `maxpool2x2`, `requant`, simpan ke memori aktivasi pada `idx = (pi*3 + pj)*F + ch`. Lalu FC: untuk tiap kelas 0..9, `init` dengan `BF`, `FC_IN` langkah `en` memakai `fc_layer`, simpan skor. Terakhir `argmax`.
-4. `done` berupa pulsa 1 siklus saat `digit` dan `score` valid; keduanya tertahan sampai `start` berikutnya.
-5. Batas waktu untuk testbench: `done` harus muncul dalam 1000 siklus setelah `start` (perkiraan 414 siklus MAC untuk F=1 ditambah overhead; angka terukur menyusul).
+Stub datapath buatan Raenaldi di `tb/stub_kontrol/` mendefinisikan perilaku di atas dan lolos `tb_top_dev`. Labiib menulis RTL resmi di `src/datapath/<modul>.sv` dengan nama modul dan port identik; setelah itu `bash tb/run_unit.sh` memakai berkas resmi itu otomatis.
 
 **Pemetaan testbench** (tanggung jawab Deftrian):
-| Modul | Testbench | Status |
+| Modul | Testbench | Status (1 Des 2026) |
 |---|---|---|
-| `relu`, `maxpool2x2` | `tb/tb_relu.sv`, `tb/tb_maxpool2x2.sv` | PASS (placeholder), push commit 79dbef7 |
-| `requant` | vektor acak + tepi (0, 63, 64, 8128, 8191, 100000) | direncanakan |
-| `conv3x3` | semua posisi, kanal, dan `k` dibandingkan dengan Python; jumlah 9 operand + bias harus sama dengan akumulator conv dari model Python (vektor khusus dibuat Deftrian; `golden.txt` hanya memuat skor FC) | direncanakan |
-| `mac_int8` | deret `init`/`en` acak dibandingkan dengan model Python; tes prioritas `init` dan `rst` | direncanakan |
-| `fc_layer`, `argmax` | operand dibandingkan dengan Python; tes seri untuk `argmax` | direncanakan |
-| `top` | 203 vektor `tb/vectors/golden.txt`: `score` harus sama persis dengan `acc0..acc9`, `digit` dengan `digit_hw`; cakupan state dan transisi FSM | direncanakan |
+| `top` + kontrol | `tb/tb_top_dev.sv` (Raenaldi): 203 vektor `golden.txt` bit-exact, cakupan 8/8 state dan 15/15 transisi, reset di tengah, `start` saat sibuk, `pix_valid` berjeda | PASS dengan stub datapath, dijalankan Deftrian di Verilator. Testbench `top` resmi menyusul (diadaptasi dari ini). |
+| `relu` | `tb/tb_relu.sv`, 2015 vektor dari Python | ditulis, belum dijalankan |
+| `maxpool2x2` | `tb/tb_maxpool2x2.sv`: 2014 jendela, plus reset dan tahan saat `en=0` | ditulis, belum dijalankan |
+| `mac_int8` | `tb/tb_mac_int8.sv`: 4001 siklus acak (`rst`, `en`, `clr`, 24 bit wrap) | ditulis, belum dijalankan |
+| `conv3x3` | `tb/tb_conv3x3.sv`: 324 kombinasi (oy, ox, k) | ditulis, belum dijalankan |
+| `fc_layer`, `argmax` | tercakup `tb_top_dev`; testbench unit belum | direncanakan |
 
+Catatan: testbench `relu` dan `maxpool2x2` versi 1 (24 bit masuk-keluar, kombinasional) sudah digantikan; folder `tb/ref/` tidak dipakai lagi.

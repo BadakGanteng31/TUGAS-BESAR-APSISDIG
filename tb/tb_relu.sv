@@ -1,10 +1,10 @@
-// Testbench self-checking untuk relu. Membaca tb/vectors/relu.txt (dibuat tb/gen_unit_vectors.py).
-// USULAN PORT (sesuaikan dengan Labiib bila berbeda): kombinasional, din -> dout, ACC_W bit bertanda.
+// Testbench self-checking untuk relu (ReLU + requant): q = min(127, max(0, acc) >> SHIFT).
+// Port mengikuti docs/tubes-context.md bagian 10: acc (24 bit bertanda) masuk, q (8 bit bertanda) keluar, kombinasional.
+// Membaca tb/vectors/relu.txt (dibuat tb/gen_unit_vectors.py).
 module tb_relu;
-  localparam int ACC_W = 24;
-
-  logic signed [ACC_W-1:0] din, dout;
-  relu #(.ACC_W(ACC_W)) dut (.din(din), .dout(dout));
+  logic signed [23:0] acc;
+  logic signed [7:0] q;
+  relu dut (.acc(acc), .q(q));
 
   integer fd, rc, n, errors;
   integer vin, vexp;
@@ -16,18 +16,18 @@ module tb_relu;
     n = 0;
     errors = 0;
     fd = $fopen("tb/vectors/relu.txt", "r");
-    if (fd == 0) $fatal(1, "relu.txt tidak ditemukan. Jalankan dari root repo setelah python tb/gen_unit_vectors.py");
+    if (fd == 0) $fatal(1, "relu.txt tidak ditemukan. Jalankan dari root repo.");
     while (!$feof(fd)) begin
       rc = $fgets(line, fd);
       if (rc != 0 && line.len() > 0 && line[0] != "#") begin
         rc = $sscanf(line, "%d %d", vin, vexp);
         if (rc == 2) begin
-          din = $signed(vin[ACC_W-1:0]);
+          acc = $signed(vin[23:0]);
           #1;
           n++;
-          if (dout !== $signed(vexp[ACC_W-1:0])) begin
+          if (q !== $signed(vexp[7:0])) begin
             errors++;
-            if (errors <= 10) $display("SALAH #%0d: din=%0d dout=%0d harapan=%0d", n, vin, dout, vexp);
+            if (errors <= 10) $display("SALAH #%0d: acc=%0d q=%0d harapan=%0d", n, vin, q, vexp);
           end
         end
       end
