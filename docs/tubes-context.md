@@ -33,6 +33,9 @@ Tingkatan cakupan:
 - Demo FPGA lewat emulator DESim (board fisik tidak dipakai).
 - Core bebas kode vendor; semua kode vendor (PLL, pin, primitive) hanya di wrapper FPGA.
 - Jadwal mengikuti dua checkpoint dosen (bagian 5).
+- (Disetujui Deftrian, menunggu konfirmasi Labiib, Raenaldi, Ardian) **MVP memakai F=1 filter.** RTL ditulis dengan parameter `NUM_FILTERS`; naik ke F=2 (sekitar 94%) hanya bila MVP sudah lolos testbench dan waktu tersisa.
+- (Disetujui Deftrian, menunggu konfirmasi anggota lain) **Akumulator tetap 24 bit untuk W12**, ditulis sebagai parameter `ACC_W`. Setelah GDS bersih, Ardian menjalankan LibreLane sekali lagi dengan lebar lebih kecil (misalnya 18 bit) sebagai bahan analisis luas dan daya di laporan.
+- (Usulan, ditinjau bersama Raenaldi) FC + argmax dikerjakan lebih awal, tidak menunggu "kalau sempat", karena hanya 90 siklus MAC tambahan di MAC yang sama dan baru dengan itu sistem mengeluarkan digit.
 
 ## 4. Aturan dari brief dosen
 **RTL dan verifikasi**
@@ -85,7 +88,7 @@ Prinsip: jalankan LibreLane dengan MVP sedini mungkin karena iterasi DRC, LVS, d
 > Tandai peranmu saat memulai percakapan: **Peran saya: [ ... ]**. Nama panjang anggota selain Deftrian belum dicatat.
 
 ## 7. Kontrak aritmetika dan data
-Status: ditetapkan oleh verification engineer (Deftrian) dari model Python yang sudah dijalankan dan diukur (repo, commit `5a357a3`). Dua hal masih menunggu keputusan tim: jumlah filter (F) dan lebar akumulator. Port per modul masih TBD.
+Status: ditetapkan oleh verification engineer (Deftrian) dari model Python yang sudah dijalankan dan diukur (repo, commit `5a357a3`). Jumlah filter (F=1) dan lebar akumulator (24 bit, parameter) sudah disetujui Deftrian dan menunggu konfirmasi tim (bagian 3). Port per modul masih TBD.
 
 **Aturan aritmetika** (acuan: `tb/quantize_int8.py`; RTL harus bit-exact dengannya):
 1. Input: piksel integer 0–16 apa adanya (tanpa skala).
@@ -126,13 +129,13 @@ Rentang akumulator terukur pada seluruh 1.797 gambar: conv maksimum 14 bit signe
 **Pertanyaan terbuka**
 - "Sedikit perubahan untuk kelompok 4 anggota" yang disebut dosen belum diketahui isinya (belum dikonfirmasi).
 - PDK yang dipakai (Sky130, GF180MCU, atau IHP SG13G2): belum dipilih.
-- Batas ukuran die dan jumlah sel dari dosen: belum diketahui.
+- Batas ukuran die dan jumlah sel untuk LibreLane dari dosen: belum diketahui (perlu ditanyakan ke dosen).
 - Apakah FC + argmax (Target) muat dalam jadwal: tergantung MVP lolos testbench.
-- Jumlah filter: F=1 (sekitar 85%) atau F=2 (sekitar 94%, siklus MAC dua kali lipat). Usulan: RTL memakai parameter `NUM_FILTERS`, MVP mulai dari 1.
-- Lebar akumulator: tetap 24 bit atau dikecilkan (terukur hanya butuh 14–16 bit).
+- Konfirmasi tim untuk keputusan F=1, `ACC_W` 24 bit sebagai parameter, dan FC + argmax lebih awal (bagian 3).
 
 **Catatan perubahan** (tambah di bawah, format: tanggal · nama · perubahan)
 - 2026-11-30 · Deftrian · dokumen dibuat dari docs tim dan brief PDF dosen.
 - 2026-11-30 · Deftrian · nama anggota diisi: Labiib (datapath), Raenaldi (kontrol), Ardian (physical designer).
 - 2026-11-30 · Deftrian · repo tim dibuat (masih kosong): link di bagian 4.
 - 2026-11-30 · Deftrian · model Python, quantization INT8, bobot, dan golden vector di-push (commit 5a357a3). Bagian 7 diganti dengan kontrak aritmetika hasil model; akurasi INT8 sudah terukur.
+- 2026-11-30 · Deftrian · menyetujui usulan: MVP F=1 dengan parameter `NUM_FILTERS`, akumulator 24 bit sebagai parameter `ACC_W`, FC + argmax dikerjakan lebih awal. Menunggu konfirmasi anggota lain.
