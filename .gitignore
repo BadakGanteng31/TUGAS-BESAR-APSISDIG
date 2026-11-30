@@ -1,0 +1,35 @@
+# Build dan simulasi
+obj_dir/
+build/
+*.o
+*.out
+*.log
+*.fst
+*.wlf
+work/
+transcript
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.ipynb_checkpoints/
+
+# FPGA (Quartus / Vivado)
+db/
+incremental_db/
+output_files/
+*.jou
+.Xil/
+*.bit
+*.sof
+*.rbf
+
+# LibreLane: simpan hanya run terakhir yang dipakai di laporan
+librelane/runs/*
+!librelane/runs/.gitkeep
+
+# Editor dan OS
+.DS_Store
+.vscode/
+*.swp
