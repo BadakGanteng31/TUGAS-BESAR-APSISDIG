@@ -166,12 +166,14 @@ Alat: OSS CAD Suite 2026-11-30 (iverilog, Verilator 5.055, Yosys + frontend slan
 | Latensi | 64 siklus muat + 470 siklus komputasi per gambar (414 siklus MAC + 55 siklus tulis-balik + 1 DONE) |
 | Akurasi pada vektor testbench | 172/200 cocok label |
 | Yosys `synth` generik | tanpa latch, 2.688 sel generik, 676 flip-flop |
+| Questa Altera Starter FPGA Edition 2025.2 (Quartus Lite 25.1std): `fpga/desim/sim/run_compile.bat` | 0 error, 0 warning |
+| Questa `vsim -c` pada `fpga/tb_fpga_top_dev.sv` | PASS, 9/10 gambar demo benar (sama dengan iverilog) |
 
 Angka Yosys di atas adalah sel generik, bukan sel PDK. `read_verilog` bawaan Yosys gagal membaca array `localparam` di `src/cnn_params_pkg.sv`, jadi regresi memakai `read_slang`; alur LibreLane perlu memakai frontend yang sama atau bentuk paket yang lain (Ardian dan Deftrian).
 
 ## 6. Belum dikerjakan atau belum diverifikasi
 
-- Demo belum dijalankan di DESim sungguhan: DESim butuh ModelSim-FPGA atau Questa-FPGA, yang belum terpasang di PC ini. Wrapper diuji dengan iverilog yang meniru tb DESim.
+- Proyek DESim sudah dikompilasi dengan Questa dan wrapper lolos testbench di Questa (bagian 5). Demo lewat GUI DESim (klik `KEY`, baca `HEX`) belum dicatat hasilnya.
 - Sintesis FPGA (resource, Fmax) dan LibreLane adalah bagian Ardian.
 - Stub datapath harus diganti RTL resmi Labiib (`src/datapath/`), lalu `bash tb/run_dev.sh` dijalankan ulang.
 - RTL kontrol masih memakai lebar 24 bit tetap, belum parameter `ACC_W`.

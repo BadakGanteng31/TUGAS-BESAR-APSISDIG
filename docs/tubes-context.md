@@ -134,7 +134,7 @@ Rentang akumulator terukur pada seluruh 1.797 gambar: conv maksimum 14 bit signe
 - Apakah FC + argmax (Target) muat dalam jadwal: tergantung MVP lolos testbench.
 - `read_verilog` bawaan Yosys gagal membaca array `localparam` di `src/cnn_params_pkg.sv`; regresi Raenaldi memakai frontend `slang`. Alur LibreLane perlu frontend yang sama atau bentuk paket lain (Ardian dan Deftrian).
 - RTL kontrol memakai lebar 24 bit tetap, belum parameter `ACC_W`; rancangan hanya mendukung F=1 (bias conv `BC[0]`). Perlu dibuka lagi bila memakai F=2 atau akumulator lebih sempit (Raenaldi dan Labiib).
-- Demo belum dijalankan di DESim sungguhan (butuh ModelSim-FPGA atau Questa-FPGA); sejauh ini wrapper diuji dengan iverilog (Raenaldi).
+- Demo lewat GUI DESim belum dicatat hasilnya. Proyek DESim sudah dikompilasi dengan Questa dan wrapper lolos testbench di Questa (Raenaldi, 1 Des 2026).
 - Berkas contoh `pwm_core` dari dosen belum ada di repo; sumbernya belum diketahui (Deftrian cek PDF brief atau grup kelas, untuk Ardian).
 
 **Catatan perubahan** (tambah di bawah, format: tanggal · nama · perubahan)
@@ -147,6 +147,7 @@ Rentang akumulator terukur pada seluruh 1.797 gambar: conv maksimum 14 bit signe
 - 2026-12-01 · Deftrian · menambah bagian 10 (usulan port dan arsitektur modul). Belum beku; menunggu Labiib dan Raenaldi.
 - 2026-12-01 · Deftrian · Labiib dan Raenaldi menyetujui bagian 10 (arsitektur, port, protokol `top`); bagian itu dianggap beku. Dilaporkan oleh Deftrian; belum ada catatan tertulis per anggota.
 - 2026-12-01 · Deftrian · branch `rae-task` (RTL kontrol Raenaldi, commit b96caa7) memuat antarmuka yang berbeda dari bagian 10 versi 1. Tim memutuskan mengikuti rancangan Raenaldi; bagian 10 ditulis ulang (versi 2). `requant` sebagai modul tersendiri dihapus (jadi bagian `relu`); `top` tanpa keluaran `score`. Dilaporkan oleh Deftrian. Deftrian menjalankan `tb_top_dev` di Verilator: PASS, 203 vektor, 172/200 sesuai label.
+- 2026-12-01 · Raenaldi · proyek DESim dikompilasi dengan Questa Altera Starter 2025.2 (Quartus Lite 25.1std): 0 error. `tb_fpga_top_dev` di Questa: PASS, 9/10 gambar demo benar. `bash tb/run_dev.sh` pada `main` 550bc19: PASS.
 
 ## 10. Arsitektur dan port modul (versi 2, DISETUJUI 2026-12-01)
 Sumber: `docs/antarmuka_kontrol.md` (Raenaldi, branch `rae-task` lalu `main`), diselaraskan dengan kontrak aritmetika bagian 7. Menggantikan versi 1 yang ditulis Deftrian (lihat catatan perubahan). Disetujui tim (dilaporkan Deftrian). Perubahan setelah ini dikabarkan ke semua anggota (bagian 8, poin 2) dan dicatat di bagian 9. Diagram blok, diagram state, tabel transisi, dan wrapper FPGA ada di `docs/antarmuka_kontrol.md`.
