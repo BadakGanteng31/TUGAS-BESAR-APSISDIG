@@ -1,0 +1,161 @@
+JOBDESK SISA TIM - Tugas Besar ASD (akselerator CNN INT8)
+Ditulis Raenaldi, 1 Desember 2026, dari isi repo main 550bc19 dan branch rae-task.
+Acuan port dan perilaku: docs/tubes-context.md bagian 10 (versi 2, beku) dan docs/antarmuka_kontrol.md.
+
+======================================================================
+STATUS SINGKAT
+======================================================================
+Raenaldi (kontrol)  : SELESAI kodenya. FSM, FC, argmax, top, wrapper DESim sudah di main.
+                      Regresi PASS (203 vektor bit-exact, 8/8 state, 15/15 transisi).
+                      Proyek DESim terkompilasi di Questa (0 error), wrapper PASS di Questa.
+Labiib (datapath)   : BELUM ADA. Folder src/datapath/ masih kosong.
+                      Ini PENGHAMBAT UTAMA: LibreLane final Ardian dan integrasi tidak bisa jalan.
+Deftrian (verif.)   : model, golden, 4 testbench unit sudah ada. Beberapa sisa di bawah.
+Ardian (fisik)      : setup LibreLane siap (sky130, 30 MHz). Menunggu datapath resmi.
+                      Sintesis FPGA (Quartus) belum ada di repo.
+
+Workspace: Deftrian di main, Raenaldi di rae-task, Ardian di ardian-gg.
+
+======================================================================
+1. LABIIB - RTL datapath (PRIORITAS 1, semua orang menunggu ini)
+======================================================================
+Tugas: tulis 4 file ini, nama modul dan port PERSIS seperti tabel. Jangan ganti nama,
+lebar, atau urutan port tanpa mengabari semua anggota (aturan bagian 8).
+
+  src/datapath/mac_int8.sv
+  src/datapath/conv3x3.sv
+  src/datapath/relu.sv
+  src/datapath/maxpool2x2.sv
+
+----------------------------------------------------------------------
+1a. mac_int8 (sekuensial)
+----------------------------------------------------------------------
+  input  logic               clk, rst, en, clr
+  input  logic signed [23:0] init
+  input  logic signed [7:0]  a, b
+  output logic signed [23:0] acc        // registered
+
+  rst=1         : acc <= 0
+  en=1, clr=1   : acc <= init + a*b     (mulai jumlah baru, init = bias)
+  en=1, clr=0   : acc <= acc  + a*b
+  en=0          : acc tahan
+
+  Supaya hasil sama persis:
+  - a*b signed 16 bit, lalu sign-extend ke 24 bit sebelum dijumlah.
+  - Penjumlahan 24 bit wrap-around biasa. JANGAN saturasi.
+  - clr=1 memakai init, BUKAN 0. Untuk conv, top mengirim init = bias conv BC[0].
+  - Hasil harus keluar 1 siklus setelah en (satu register). JANGAN tambah pipeline:
+    FSM menganggap acc sudah siap di siklus berikutnya. Tambahan register = semua skor salah.
+
+----------------------------------------------------------------------
+1b. conv3x3 (kombinasional, tanpa clk)
+----------------------------------------------------------------------
+  input  logic [2:0]        oy, ox      // 0..5
+  input  logic [3:0]        k           // 0..8, k = ky*3 + kx
+  output logic [5:0]        pix_addr
+  output logic signed [7:0] w
+
+  pix_addr = (oy+ky)*8 + (ox+kx)
+  w        = WC[0][k]                   // dari cnn_params_pkg, F=1
+
+  Supaya hasil sama persis:
+  - Urutan tap baris dulu: k=0,1,2 baris atas; k=3,4,5 tengah; k=6,7,8 bawah.
+  - Tidak boleh ada register. Alamat dan bobot harus keluar di siklus yang sama.
+
+----------------------------------------------------------------------
+1c. relu (kombinasional, sudah termasuk requant)
+----------------------------------------------------------------------
+  input  logic signed [23:0] acc
+  output logic signed [7:0]  q
+
+  q = min(127, max(0, acc) >>> SHIFT)   // SHIFT = 6 dari cnn_params_pkg
+
+  Supaya hasil sama persis:
+  - acc negatif -> 0.
+  - Geser kanan aritmetika (>>>) pada nilai signed, dibulatkan ke bawah. Tanpa pembulatan.
+  - Saturasi atas 127.
+
+----------------------------------------------------------------------
+1d. maxpool2x2 (sekuensial, berjalan atas 4 nilai berurutan)
+----------------------------------------------------------------------
+  input  logic              clk, rst, en, clr
+  input  logic signed [7:0] din
+  output logic signed [7:0] dout        // registered
+
+  rst=1         : dout <= 0
+  en=1, clr=1   : dout <= din           (nilai pertama jendela, JANGAN dibandingkan dengan lama)
+  en=1, clr=0   : dout <= max(dout, din)  (perbandingan signed)
+  en=0          : dout tahan
+
+----------------------------------------------------------------------
+Aturan gaya (dari brief dosen)
+----------------------------------------------------------------------
+  - SystemVerilog: always_ff untuk register (<=), always_comb untuk kombinasional (=).
+  - Reset sinkron aktif tinggi: always_ff @(posedge clk) begin if (rst) ...
+  - Tanpa latch: di always_comb semua keluaran diberi nilai di semua cabang.
+  - Bobot dan SHIFT diambil dari paket:  module conv3x3 import cnn_params_pkg::*; (...)
+  - Tanpa kode vendor (PLL, primitive, pin).
+  - Lint Verilator -Wall harus bersih.
+
+----------------------------------------------------------------------
+Contoh perilaku yang sudah lolos semua testbench
+----------------------------------------------------------------------
+Stub di tb/stub_kontrol/*.sv (buatan Raenaldi) sudah diuji 1 Des 2026 dengan
+testbench unit milik Deftrian (iverilog):
+  tb_relu        : 2015 vektor, 0 salah, PASS
+  tb_maxpool2x2  : 2014 jendela, 0 salah, PASS
+  tb_mac_int8    : 4001 siklus, 0 salah, PASS
+  tb_conv3x3     : 324 vektor, 0 salah, PASS
+Pakai stub itu sebagai acuan perilaku. RTL resmi boleh ditulis sendiri, asal lolos
+testbench yang sama. Stub TIDAK ikut ke LibreLane dan tidak dikumpulkan.
+
+----------------------------------------------------------------------
+Cara cek sebelum push (WAJIB, keduanya PASS)
+----------------------------------------------------------------------
+  1) bash tb/run_unit.sh all     -> 4 modul "RTL resmi": PASS
+     (jalankan di Linux/WSL. Di Windows, Verilator --binary gagal karena tidak ada make.)
+  2) bash tb/run_dev.sh          -> baris "datapath dipakai" harus menunjuk src/datapath/,
+                                    lalu testbench core PASS dan testbench wrapper PASS.
+  run_dev.sh dan proyek DESim sekarang otomatis memakai src/datapath/<modul>.sv bila
+  file itu ada, jadi tidak perlu mengubah skrip apa pun.
+
+Tenggat: secepatnya. Desain dibekukan di tengah W13. LibreLane final Ardian tidak bisa
+jalan sebelum src/datapath/ terisi (run_final.sh menolak jalan bila folder kosong).
+
+Catatan timing: Ardian mengukur slack +0,83 ns di 30 MHz memakai stub. Jalur kritis
+melewati perkalian 8x8 dan penjumlahan 24 bit di mac_int8. Tulis MAC sesederhana stub;
+logika tambahan di jalur itu bisa membuat timing gagal (cadangan: turun ke 25 MHz).
+
+======================================================================
+2. DEFTRIAN - verifikasi
+======================================================================
+  a. run_unit.sh: lint per modul selalu memberi peringatan UNUSEDPARAM dari
+     cnn_params_pkg (WC/BC/WF/BF/SHIFT tidak dipakai modul itu). Akibatnya ringkasan
+     selalu "LINT ADA PERINGATAN" walau RTL benar. Usul: tambah -Wno-UNUSEDPARAM pada
+     baris lint, atau lint bersama seluruh core.
+  b. run_unit.sh butuh make (Verilator --binary). Jalankan di WSL/Linux, atau tambah
+     jalur iverilog untuk anggota yang di Windows.
+  c. Testbench unit fc_layer dan argmax (bagian 10: "direncanakan").
+  d. Testbench top resmi (diadaptasi dari tb/tb_top_dev.sv) dengan waveform .vcd.
+  e. Setelah Labiib push: jalankan run_unit.sh dan run_dev.sh, perbarui tabel status
+     testbench di bagian 10.
+
+======================================================================
+3. ARDIAN - fisik (LibreLane dan FPGA)
+======================================================================
+  a. LibreLane final: tunggu src/datapath/ terisi, lalu bash librelane/run_final.sh.
+     Target: DRC 0, LVS clean, timing met. Cek ulang slack karena 30 MHz diukur dengan stub.
+  b. Sintesis FPGA di Quartus Prime Lite (belum ada di repo): device DE1-SoC
+     Cyclone V 5CSEMA5F31C6, top fpga_top, constraint fpga/fpga_top.sdc (50 MHz).
+     Butuh: laporan resource (ALM, register, DSP, memori) dan Fmax untuk tabel FPGA vs ASIC.
+     Quartus Lite 25.1 + Cyclone V sudah terpasang di PC Raenaldi bila perlu.
+  c. Tabel analisis log LibreLane (librelane/scripts/analisis_log.py) dan tabel FPGA vs ASIC.
+  d. Contoh pwm_core dari dosen: sumber belum diketahui (pertanyaan terbuka bagian 9).
+
+======================================================================
+4. RAENALDI - sisa kecil
+======================================================================
+  a. Jalankan demo lewat GUI DESim, ambil screenshot HEX/LEDR untuk laporan.
+  b. Setelah Labiib push: jalankan run_dev.sh dan DESim lagi dengan datapath resmi.
+  c. ACC_W belum jadi parameter di RTL kontrol (24 bit tetap). Hanya perlu bila
+     akumulator diperkecil untuk analisis Ardian.

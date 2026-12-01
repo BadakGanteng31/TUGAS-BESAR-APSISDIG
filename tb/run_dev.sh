@@ -8,8 +8,12 @@ export PATH="$OSS_CAD/bin:$OSS_CAD/lib:$PATH"
 cd "$(dirname "$0")/.."
 mkdir -p build
 
-# Datapath memakai stub uji di tb/stub_kontrol/ sampai RTL resmi Labiib masuk ke src/datapath/.
-RTL="src/cnn_params_pkg.sv src/control/ctrl_fsm.sv src/control/fc_layer.sv src/control/argmax.sv src/control/top.sv tb/stub_kontrol/mac_int8.sv tb/stub_kontrol/conv3x3.sv tb/stub_kontrol/relu.sv tb/stub_kontrol/maxpool2x2.sv"
+# Datapath: RTL resmi Labiib src/datapath/<modul>.sv bila ada; bila belum, stub uji tb/stub_kontrol/<modul>.sv.
+RTL="src/cnn_params_pkg.sv src/control/ctrl_fsm.sv src/control/fc_layer.sv src/control/argmax.sv src/control/top.sv"
+for m in mac_int8 conv3x3 relu maxpool2x2; do
+  if [ -f "src/datapath/$m.sv" ]; then RTL="$RTL src/datapath/$m.sv"; else RTL="$RTL tb/stub_kontrol/$m.sv"; fi
+done
+echo "== datapath dipakai: $(echo "$RTL" | tr ' ' '\n' | grep -E 'datapath|stub' | tr '\n' ' ')"
 
 python fpga/gen_demo.py  # ROM demo wrapper dari golden resmi
 
