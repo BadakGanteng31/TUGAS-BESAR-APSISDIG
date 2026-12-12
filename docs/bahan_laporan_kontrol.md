@@ -217,6 +217,24 @@ Gambar 6.2 Waveform akhir FC: `docs/gambar/waveform_akhir_fc.png`
 
 Gambar 6.3 dan 6.4 Demo DESim: `docs/gambar/desim_demo_gambar6.png` (HEX0 = 6, LEDR1 menyala) dan `docs/gambar/desim_demo_gambar8.png` (HEX0 = 1, sama dengan prediksi model). Tangkapan ini dari FSM versi 1. Hasil digit versi 2 sama karena bit-exact terhadap golden, tetapi tangkapan GUI belum diulang.
 
+Gambar 6.5 sampai 6.8 adalah tangkapan GTKWave dari `tb/tb_top_dev.vcd` (clock simulasi 10 ns, FSM 6 state).
+
+Gambar 6.5 Satu inferensi lengkap pada `top`: `docs/gambar/gtkwave_inferensi_lengkap.png`
+
+LOAD menerima 64 piksel, lalu CONV berjalan 324 siklus dan FC 90 siklus. `mac_en` tinggi terus dari awal CONV sampai akhir FC. `feat_we` berdenyut 9 kali (9 fitur) dan `am_en` 10 kali (10 kelas). `done` naik di 4.955 ns, lalu `digit` menjadi 2 di 4.965 ns.
+
+Gambar 6.6 Detail LOAD dan CONV: `docs/gambar/gtkwave_load_conv.png`
+
+`cnt_q` berulang 0..3 untuk empat hasil konvolusi per jendela pool, dan `cnt_o` naik 0..8 untuk sembilan jendela.
+
+Gambar 6.7 Uji reset di tengah inferensi: `docs/gambar/gtkwave_uji_reset.png`
+
+`rst` aktif saat state CONV di sekitar 6,65 µs. FSM kembali ke IDLE, `acc`, `digit`, dan pencacah menjadi 0, lalu `start` berikutnya memulai inferensi dari awal.
+
+Gambar 6.8 Seluruh rekaman waveform: `docs/gambar/gtkwave_seluruh_simulasi.png`
+
+Rekaman memuat tiga gambar uji, termasuk reset di tengah inferensi dan `start` saat sibuk (sekitar 12,75 µs) yang diabaikan FSM.
+
 Cara membangkitkan ulang:
 
 ```bash
