@@ -10,8 +10,9 @@
 `timescale 1ns/1ps
 module tb_top_dev;
     localparam int MAX_IMG     = 203;
-    localparam int LAT_EXPECT  = 470;  // siklus komputasi per gambar (lihat ctrl_fsm.sv)
-    localparam int N_STATE     = 8;
+    localparam int LAT_EXPECT  = 416;  // siklus komputasi per gambar (lihat ctrl_fsm.sv)
+    localparam int N_STATE     = 6;
+    localparam int N_TRANS     = 10;
 
     logic       clk = 0, rst = 1, pix_valid = 0, start = 0;
     logic [7:0] pix_in = '0;
@@ -35,10 +36,10 @@ module tb_top_dev;
     bit trans   [N_STATE][N_STATE];
     int prev_state = -1;
     int lat_cnt;
-    string nama [N_STATE] = '{"IDLE", "LOAD", "CONV", "CONV_WB", "POOL_WB", "FC", "FC_WB", "DONE"};
-    // 15 transisi yang harus terlewati (indeks state = urutan enum di ctrl_fsm)
-    int harus [15][2] = '{'{0,0}, '{0,1}, '{1,1}, '{1,2}, '{2,2}, '{2,3}, '{3,2}, '{3,4},
-                          '{4,2}, '{4,5}, '{5,5}, '{5,6}, '{6,5}, '{6,7}, '{7,0}};
+    string nama [N_STATE] = '{"IDLE", "LOAD", "CONV", "FC", "DRAIN", "DONE"};
+    // transisi yang harus terlewati (indeks state = urutan enum di ctrl_fsm)
+    int harus [N_TRANS][2] = '{'{0,0}, '{0,1}, '{1,1}, '{1,2}, '{2,2}, '{2,3}, '{3,3}, '{3,4},
+                               '{4,5}, '{5,0}};
 
     always @(posedge clk) begin
         int s;
@@ -55,8 +56,8 @@ module tb_top_dev;
     // cek skor FC saat argmax menerima skor
     always @(posedge clk) begin
         if (!rst && dut.am_en && score_seen >= 0) begin
-            if (dut.acc !== 24'(g_score[dut.j])) begin
-                $display("FAIL img %0d: skor[%0d] = %0d, harus %0d", n_img, dut.j, dut.acc, g_score[dut.j]);
+            if (dut.acc !== 24'(g_score[dut.j_prev])) begin
+                $display("FAIL img %0d: skor[%0d] = %0d, harus %0d", n_img, dut.j_prev, dut.acc, g_score[dut.j_prev]);
                 errors++;
             end
             score_seen++;
@@ -173,7 +174,7 @@ module tb_top_dev;
                     $display("FAIL cakupan: state %s tidak pernah dikunjungi", nama[s]);
                     errors++;
                 end
-            for (int t = 0; t < 15; t++) begin
+            for (int t = 0; t < N_TRANS; t++) begin
                 if (!trans[harus[t][0]][harus[t][1]]) begin
                     $display("FAIL cakupan: transisi %s -> %s tidak terlewati",
                              nama[harus[t][0]], nama[harus[t][1]]);

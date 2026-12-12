@@ -7,7 +7,7 @@ Status: port dan arsitektur **beku** sesuai `docs/tubes-context.md` bagian 10 (v
 
 | Path | Pemilik | Isi |
 |---|---|---|
-| `src/control/ctrl_fsm.sv` | Raenaldi | FSM 8 state + pencacah, hanya kontrol |
+| `src/control/ctrl_fsm.sv` | Raenaldi | FSM 6 state + pencacah, hanya kontrol |
 | `src/control/fc_layer.sv` | Raenaldi | ROM bobot FC 9→10 (`WF`, `BF` dari `src/cnn_params_pkg.sv`) |
 | `src/control/argmax.sv` | Raenaldi | argmax berjalan atas 10 skor |
 | `src/control/top.sv` | Raenaldi | core: register gambar, register fitur, mux operand MAC, bias conv `BC` |
@@ -17,6 +17,8 @@ Status: port dan arsitektur **beku** sesuai `docs/tubes-context.md` bagian 10 (v
 | `fpga/tb_fpga_top_dev.sv` | Raenaldi | testbench pengembang untuk wrapper |
 | `tb/tb_top_dev.sv` | Raenaldi | testbench pengembang untuk core |
 | `tb/run_dev.sh` | Raenaldi | regresi: lint, dua testbench, sintesis Yosys |
+| `tb/plot_waveform.py` | Raenaldi | gambar waveform laporan dari `tb/tb_top_dev.vcd` ke `docs/gambar/` |
+| `docs/bahan_laporan_kontrol.md` | Raenaldi | bahan laporan Bab IV–VI bagian kontrol: diagram, tabel, waveform, hasil uji |
 | `fpga/gen_demo.py` | Raenaldi | bangkitkan ROM demo (`fpga/gen/`) dari `tb/vectors/golden.txt` |
 | `src/datapath/*.sv` | Labiib | RTL resmi `mac_int8`, `conv3x3`, `relu`, `maxpool2x2` (commit `f089af9`, 1 Desember 2026) |
 | `tb/stub_kontrol/*.sv` | Raenaldi (stub uji) | stub lama untuk menguji kontrol sebelum datapath resmi ada. `run_dev.sh` dan proyek DESim memakainya hanya bila file di `src/datapath/` tidak ada. Tidak ikut LibreLane |
@@ -77,10 +79,12 @@ Satu MAC dipakai bergantian untuk conv dan FC. Konvolusi dihitung urut per jende
 | | `bias` | out | `ACC_W` signed (default 24) |
 | `argmax` | `clk`, `rst`, `en`, `clr` | in | 1 |
 | | `score` | in | `ACC_W` signed (default 24) |
-
-`top`, `fc_layer`, dan `argmax` memakai parameter `ACC_W` (default 24, keputusan beku bagian 3). `mac_int8` dan `relu` masih 24 bit tetap, jadi `ACC_W` selain 24 butuh parameter yang sama di modul Labiib.
 | | `idx` | in | 4 |
 | | `best_idx` | out | 4 |
+
+`top`, `fc_layer`, dan `argmax` memakai parameter `ACC_W` (default 24, keputusan beku bagian 3). `mac_int8` dan `relu` masih 24 bit tetap, jadi `ACC_W` selain 24 butuh parameter yang sama di modul Labiib.
+
+Sejak 12 Desember 2026 tulis-balik (`feat_we`, `am_en`) memakai indeks grup sebelumnya. `top` menghitungnya sendiri: `j_prev = (j == 0) ? 8 : j - 1`. Port `ctrl_fsm` tidak berubah.
 
 ### 3.3 Modul milik Labiib (RTL resmi `src/datapath/`, port sesuai bagian 10)
 
@@ -116,6 +120,8 @@ Segmen HEX aktif rendah, urutan `{g,f,e,d,c,b,a}`, sama dengan demo resmi DESim.
 
 ## 4. FSM `ctrl_fsm`
 
+Versi 12 Desember 2026: MAC tidak pernah menganggur. Hasil satu grup 9 MAC ditulis-balik pada siklus `k=0` grup berikutnya. Pada siklus itu `acc` masih memegang jumlah lama, dan `mac_clr` baru menimpanya di tepi clock akhir siklus. State `CONV_WB`, `POOL_WB`, dan `FC_WB` dihapus. Satu state `DRAIN` ditambahkan untuk skor kelas 9.
+
 ```mermaid
 stateDiagram-v2
     [*] --> IDLE
@@ -123,16 +129,11 @@ stateDiagram-v2
     IDLE --> LOAD: start
     LOAD --> LOAD: piksel < 64
     LOAD --> CONV: piksel ke-64 diterima
-    CONV --> CONV: k < 8
-    CONV --> CONV_WB: k = 8
-    CONV_WB --> CONV: q < 3
-    CONV_WB --> POOL_WB: q = 3
-    POOL_WB --> CONV: p < 8
-    POOL_WB --> FC: p = 8
-    FC --> FC: i < 8
-    FC --> FC_WB: i = 8
-    FC_WB --> FC: j < 9
-    FC_WB --> DONE: j = 9
+    CONV --> CONV: belum output conv ke-36 tap 8
+    CONV --> FC: p = 8, q = 3, k = 8
+    FC --> FC: belum kelas 9 tap 8
+    FC --> DRAIN: j = 9, i = 8
+    DRAIN --> DONE
     DONE --> IDLE
 ```
 
@@ -142,20 +143,17 @@ stateDiagram-v2
 | 2 | IDLE | LOAD | `start=1` | |
 | 3 | LOAD | LOAD | belum 64 piksel (termasuk `pix_valid=0`) | `img[pix_cnt] <= pix_in` bila `pix_valid` |
 | 4 | LOAD | CONV | `pix_valid` dan `pix_cnt=63` | tulis piksel terakhir |
-| 5 | CONV | CONV | `k<8` | MAC: piksel × bobot conv (`clr` saat k=0) |
-| 6 | CONV | CONV_WB | `k=8` | MAC tap terakhir |
-| 7 | CONV_WB | CONV | `q<3` | ReLU → max-pool (`clr` saat q=0) |
-| 8 | CONV_WB | POOL_WB | `q=3` | nilai ke-4 jendela masuk max-pool |
-| 9 | POOL_WB | CONV | `p<8` | `feat[p] <= pool` |
-| 10 | POOL_WB | FC | `p=8` | `feat[8] <= pool` |
-| 11 | FC | FC | `i<8` | MAC: fitur × bobot FC (`init`=bias saat i=0) |
-| 12 | FC | FC_WB | `i=8` | MAC fitur terakhir |
-| 13 | FC_WB | FC | `j<9` | skor kelas j → argmax (`clr` saat j=0) |
-| 14 | FC_WB | DONE | `j=9` | skor kelas 9 → argmax |
-| 15 | DONE | IDLE | selalu | `done=1`, `digit <= best_idx` (terlihat di siklus berikutnya) |
+| 5 | CONV | CONV | bukan (p=8, q=3, k=8) | MAC piksel × bobot conv (`clr` saat k=0). Saat k=0 (kecuali grup pertama): hasil conv sebelumnya → ReLU → max-pool (`pool_clr` bila hasil itu q=0). Saat k=1 grup (p,0), p≥1: `feat[p-1] <= pool` |
+| 6 | CONV | FC | p=8, q=3, k=8 | MAC tap terakhir output conv ke-36 |
+| 7 | FC | FC | bukan (j=9, i=8) | MAC fitur × bobot FC (`init`=bias saat i=0). Grup 0: k=0 hasil conv (8,3) → max-pool, k=1 `feat[8] <= pool`. Grup j≥1, k=0: skor kelas j-1 → argmax (`clr` bila j-1=0) |
+| 8 | FC | DRAIN | j=9, i=8 | MAC fitur terakhir kelas 9 |
+| 9 | DRAIN | DONE | selalu | skor kelas 9 → argmax |
+| 10 | DONE | IDLE | selalu | `done=1`, `digit <= best_idx` (terlihat di siklus berikutnya) |
 | — | semua | IDLE | `rst=1` | semua register kontrol di-nol-kan |
 
-## 5. Hasil pengujian (terukur, 1 Desember 2026, terhadap golden resmi commit 79dbef7)
+`feat[8]` ditulis pada siklus k=1 grup FC 0, sebelum dibaca pada k=8 grup yang sama. Karena itu FC selalu memakai fitur yang baru.
+
+## 5. Hasil pengujian (terukur, 1 Desember 2026, FSM versi lama 8 state, terhadap golden resmi commit 79dbef7)
 
 Alat: OSS CAD Suite 2026-11-30 (iverilog, Verilator 5.055, Yosys + frontend slang), Python 3.13.
 
@@ -186,6 +184,20 @@ Diuji 5 Desember 2026 (regresi) dan 12 Desember 2026 (demo GUI DESim).
 Hasil kontrol dengan datapath resmi sama dengan hasil memakai stub: bit-exact terhadap golden.
 
 Angka Yosys di atas adalah sel generik, bukan sel PDK. `read_verilog` bawaan Yosys gagal membaca array `localparam` di `src/cnn_params_pkg.sv`, jadi regresi memakai `read_slang`; alur LibreLane perlu memakai frontend yang sama atau bentuk paket yang lain (Ardian dan Deftrian).
+
+### 5.2 FSM tanpa siklus menganggur (12 Desember 2026)
+
+| Pemeriksaan | Hasil |
+|---|---|
+| `bash tb/run_dev.sh` | SEMUA LOLOS: lint bersih, `tb_top_dev` PASS (203 vektor bit-exact, 172/200 cocok label), `tb_fpga_top_dev` PASS 9/10 |
+| Latensi | 64 siklus muat + **416** siklus komputasi per gambar (414 MAC + 1 DRAIN + 1 DONE). Sebelumnya 470, berkurang 54 siklus (11,5%) |
+| Cakupan FSM | 6/6 state, 10/10 transisi, plus reset di tengah inferensi, `start` saat sibuk, `pix_valid` berjeda |
+| Uji mutasi | `am_clr` dirusak: FAIL (181 kesalahan). `pool_clr` dirusak: FAIL (2086 kesalahan) |
+| Yosys `synth` generik | tanpa latch, 2.672 sel (sebelumnya 2.688), 664 flip-flop (sebelumnya 676) |
+| Questa: `fpga/desim/sim/run_compile.bat` | 0 error, 0 warning |
+| Waveform | [awal konvolusi](gambar/waveform_awal_conv.png), [akhir FC](gambar/waveform_akhir_fc.png), dibuat `python tb/plot_waveform.py` |
+
+Demo GUI DESim belum diulang dengan FSM baru. Kompilasi Questa dan testbench wrapper sudah lolos.
 
 ## 6. Belum dikerjakan atau belum diverifikasi
 

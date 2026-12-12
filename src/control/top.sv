@@ -27,7 +27,7 @@ module top
     logic       img_we, sel_fc, mac_en, mac_clr, pool_en, pool_clr, feat_we, am_en, am_clr;
     logic [5:0] img_waddr, pix_addr;
     logic [2:0] oy, ox;
-    logic [3:0] k, j, best_idx;
+    logic [3:0] k, j, j_prev, best_idx;
 
     // datapath
     logic signed [7:0]  img  [64];   // register gambar 64 x 8 bit
@@ -42,9 +42,13 @@ module top
         .am_en, .am_clr, .done
     );
 
+    // tulis-balik memakai indeks grup sebelumnya (ctrl_fsm menulis-balik di awal grup berikutnya);
+    // j = 0 berarti hasil terakhir conv, jendela 8
+    assign j_prev = (j == 4'd0) ? 4'd8 : j - 4'd1;
+
     always_ff @(posedge clk) begin
         if (img_we)  img[img_waddr] <= pix_in;
-        if (feat_we) feat[j]        <= pool_q;
+        if (feat_we) feat[j_prev]   <= pool_q;
     end
 
     conv3x3  u_conv (.oy, .ox, .k, .pix_addr, .w(w_conv));
@@ -58,7 +62,7 @@ module top
                        .a(mac_a), .b(mac_b), .acc);
     relu       u_relu (.acc, .q(relu_q));
     maxpool2x2 u_pool (.clk, .rst, .en(pool_en), .clr(pool_clr), .din(relu_q), .dout(pool_q));
-    argmax #(.ACC_W(ACC_W)) u_am (.clk, .rst, .en(am_en), .clr(am_clr), .score(acc), .idx(j), .best_idx);
+    argmax #(.ACC_W(ACC_W)) u_am (.clk, .rst, .en(am_en), .clr(am_clr), .score(acc), .idx(j_prev), .best_idx);
 
     // hasil ditahan agar stabil untuk tampilan
     always_ff @(posedge clk) begin
