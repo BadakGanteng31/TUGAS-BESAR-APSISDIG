@@ -133,8 +133,8 @@ Rentang akumulator terukur pada seluruh 1.797 gambar: conv maksimum 14 bit signe
 - Batas ukuran die dan jumlah sel untuk LibreLane dari dosen: belum diketahui (perlu ditanyakan ke dosen).
 - Apakah FC + argmax (Target) muat dalam jadwal: tergantung MVP lolos testbench.
 - `read_verilog` bawaan Yosys gagal membaca array `localparam` di `src/cnn_params_pkg.sv`; regresi Raenaldi memakai frontend `slang`. Alur LibreLane perlu frontend yang sama atau bentuk paket lain (Ardian dan Deftrian).
-- RTL kontrol memakai lebar 24 bit tetap, belum parameter `ACC_W`; rancangan hanya mendukung F=1 (bias conv `BC[0]`). Perlu dibuka lagi bila memakai F=2 atau akumulator lebih sempit (Raenaldi dan Labiib).
-- Demo lewat GUI DESim belum dicatat hasilnya. Proyek DESim sudah dikompilasi dengan Questa dan wrapper lolos testbench di Questa (Raenaldi, 1 Des 2026).
+- `ACC_W` sudah parameter di RTL kontrol (`top`, `argmax`, `fc_layer`), tetapi `mac_int8` dan `relu` (Labiib) masih 24 bit tetap; untuk analisis 18 bit keduanya perlu parameter yang sama. Rancangan hanya mendukung F=1 (bias conv `BC[0]`). Perlu dibuka lagi bila memakai F=2 atau akumulator lebih sempit (Raenaldi dan Labiib).
+- RTL datapath resmi Labiib (`f089af9`) baru ada di branch `rae-task`, belum di `main`. LibreLane final menunggu datapath masuk `main` (lewat PR).
 - Berkas contoh `pwm_core` dari dosen belum ada di repo; sumbernya belum diketahui (Deftrian cek PDF brief atau grup kelas, untuk Ardian).
 
 **Catatan perubahan** (tambah di bawah, format: tanggal · nama · perubahan)
@@ -148,6 +148,9 @@ Rentang akumulator terukur pada seluruh 1.797 gambar: conv maksimum 14 bit signe
 - 2026-12-01 · Deftrian · Labiib dan Raenaldi menyetujui bagian 10 (arsitektur, port, protokol `top`); bagian itu dianggap beku. Dilaporkan oleh Deftrian; belum ada catatan tertulis per anggota.
 - 2026-12-01 · Deftrian · branch `rae-task` (RTL kontrol Raenaldi, commit b96caa7) memuat antarmuka yang berbeda dari bagian 10 versi 1. Tim memutuskan mengikuti rancangan Raenaldi; bagian 10 ditulis ulang (versi 2). `requant` sebagai modul tersendiri dihapus (jadi bagian `relu`); `top` tanpa keluaran `score`. Dilaporkan oleh Deftrian. Deftrian menjalankan `tb_top_dev` di Verilator: PASS, 203 vektor, 172/200 sesuai label.
 - 2026-12-01 · Raenaldi · proyek DESim dikompilasi dengan Questa Altera Starter 2025.2 (Quartus Lite 25.1std): 0 error. `tb_fpga_top_dev` di Questa: PASS, 9/10 gambar demo benar. `bash tb/run_dev.sh` pada `main` 550bc19: PASS.
+- 2026-12-05 · Raenaldi · integrasi RTL datapath resmi Labiib (`f089af9`, branch `rae-task`): `bash tb/run_dev.sh` SEMUA LOLOS (lint bersih, `tb_top_dev` PASS 203 vektor, `tb_fpga_top_dev` PASS 9/10, Yosys tanpa latch); 4 testbench unit Deftrian terhadap `src/datapath/` (iverilog): semua PASS, 0 salah; Questa `run_compile.bat`: 0 error. Tabel status testbench bagian 10 perlu diperbarui Deftrian.
+- 2026-12-12 · Raenaldi · demo GUI DESim dengan datapath resmi berhasil: gambar 6 terbaca 6, gambar 8 terbaca 1 (sama dengan golden). Screenshot di `docs/gambar/`. DESim harus dijalankan lewat `DESim_run.bat`; detail di `docs/antarmuka_kontrol.md` bagian 7.
+- 2026-12-12 · Raenaldi · `ACC_W` (default 24) menjadi parameter di `top`, `argmax`, `fc_layer`; port dan perilaku tidak berubah. Labiib: `mac_int8` dan `relu` perlu parameter `ACC_W` yang sama sebelum Ardian menjalankan varian 18 bit.
 
 ## 10. Arsitektur dan port modul (versi 2, DISETUJUI 2026-12-01)
 Sumber: `docs/antarmuka_kontrol.md` (Raenaldi, branch `rae-task` lalu `main`), diselaraskan dengan kontrak aritmetika bagian 7. Menggantikan versi 1 yang ditulis Deftrian (lihat catatan perubahan). Disetujui tim (dilaporkan Deftrian). Perubahan setelah ini dikabarkan ke semua anggota (bagian 8, poin 2) dan dicatat di bagian 9. Diagram blok, diagram state, tabel transisi, dan wrapper FPGA ada di `docs/antarmuka_kontrol.md`.

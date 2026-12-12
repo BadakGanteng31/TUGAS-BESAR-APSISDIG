@@ -1,7 +1,7 @@
 # Bagian kontrol: FSM, FC, argmax, top, wrapper FPGA
 
 Pemilik: Raenaldi (RTL designer, kontrol). Dibuat 30 November 2026, diselaraskan dengan repo tim 1 Desember 2026.
-Status: **USULAN**. Nama port, lebar bit, dan format file di dokumen ini belum dibekukan tim (`docs/tubes-context.md` bagian 7 dan 8).
+Status: port dan arsitektur **beku** sesuai `docs/tubes-context.md` bagian 10 (versi 2, disetujui 2026-12-01). Diperbarui 12 Desember 2026 setelah integrasi RTL datapath resmi Labiib.
 
 ## 1. Isi folder
 
@@ -18,7 +18,8 @@ Status: **USULAN**. Nama port, lebar bit, dan format file di dokumen ini belum d
 | `tb/tb_top_dev.sv` | Raenaldi | testbench pengembang untuk core |
 | `tb/run_dev.sh` | Raenaldi | regresi: lint, dua testbench, sintesis Yosys |
 | `fpga/gen_demo.py` | Raenaldi | bangkitkan ROM demo (`fpga/gen/`) dari `tb/vectors/golden.txt` |
-| `tb/stub_kontrol/*.sv` | **Labiib** | STUB UJI `mac_int8`, `conv3x3`, `relu`, `maxpool2x2`, hanya untuk menguji kontrol. Diganti RTL resmi di `src/datapath/` |
+| `src/datapath/*.sv` | Labiib | RTL resmi `mac_int8`, `conv3x3`, `relu`, `maxpool2x2` (commit `f089af9`, 1 Desember 2026) |
+| `tb/stub_kontrol/*.sv` | Raenaldi (stub uji) | stub lama untuk menguji kontrol sebelum datapath resmi ada. `run_dev.sh` dan proyek DESim memakainya hanya bila file di `src/datapath/` tidak ada. Tidak ikut LibreLane |
 | `src/cnn_params_pkg.sv`, `tb/vectors/` | Deftrian (dibangkitkan) | bobot, bias, `SHIFT`, golden vector; jangan diedit manual |
 
 ## 2. Diagram blok core
@@ -73,15 +74,17 @@ Satu MAC dipakai bergantian untuk conv dan FC. Konvolusi dihitung urut per jende
 | | `sel_fc`, `mac_en`, `mac_clr`, `pool_en`, `pool_clr`, `feat_we`, `am_en`, `am_clr`, `done` | out | 1 |
 | `fc_layer` | `j`, `i` | in | 4 |
 | | `w` | out | 8 signed |
-| | `bias` | out | 24 signed |
+| | `bias` | out | `ACC_W` signed (default 24) |
 | `argmax` | `clk`, `rst`, `en`, `clr` | in | 1 |
-| | `score` | in | 24 signed |
+| | `score` | in | `ACC_W` signed (default 24) |
+
+`top`, `fc_layer`, dan `argmax` memakai parameter `ACC_W` (default 24, keputusan beku bagian 3). `mac_int8` dan `relu` masih 24 bit tetap, jadi `ACC_W` selain 24 butuh parameter yang sama di modul Labiib.
 | | `idx` | in | 4 |
 | | `best_idx` | out | 4 |
 
-### 3.3 Modul milik Labiib (port yang diasumsikan stub, perlu disepakati)
+### 3.3 Modul milik Labiib (RTL resmi `src/datapath/`, port sesuai bagian 10)
 
-| Modul | Port | Arah | Lebar | Perilaku yang diasumsikan |
+| Modul | Port | Arah | Lebar | Perilaku |
 |---|---|---|---|---|
 | `mac_int8` | `clk`, `rst`, `en`, `clr` | in | 1 | `en&clr`: `acc <= init + a*b`; `en&!clr`: `acc <= acc + a*b` |
 | | `init` | in | 24 signed | bias awal (`BC[0]` untuk conv, `BF[j]` untuk FC) |
@@ -92,7 +95,7 @@ Satu MAC dipakai bergantian untuk conv dan FC. Konvolusi dihitung urut per jende
 | | `pix_addr` | out | 6 | (oy+ky)*8 + (ox+kx), kombinasional |
 | | `w` | out | 8 signed | bobot kernel |
 | `relu` | `acc` | in | 24 signed | |
-| | `q` | out | 8 signed | min(127, max(0, acc) >>> SHIFT), kombinasional. Requant sebelum pool sama hasilnya dengan kontrak (pool lalu requant) karena monoton. **Beda dengan placeholder `tb/ref/relu.sv` Deftrian (24 bit masuk-keluar, tanpa requant): perlu disepakati** |
+| | `q` | out | 8 signed | min(127, max(0, acc) >>> SHIFT), kombinasional. Requant sebelum pool sama hasilnya dengan kontrak (pool lalu requant) karena monoton |
 | `maxpool2x2` | `clk`, `rst`, `en`, `clr` | in | 1 | `en&clr`: `dout <= din`; `en&!clr`: `dout <= max(dout, din)` |
 | | `din` | in | 8 signed | |
 | | `dout` | out | 8 signed | registered |
@@ -169,14 +172,25 @@ Alat: OSS CAD Suite 2026-11-30 (iverilog, Verilator 5.055, Yosys + frontend slan
 | Questa Altera Starter FPGA Edition 2025.2 (Quartus Lite 25.1std): `fpga/desim/sim/run_compile.bat` | 0 error, 0 warning |
 | Questa `vsim -c` pada `fpga/tb_fpga_top_dev.sv` | PASS, 9/10 gambar demo benar (sama dengan iverilog) |
 
+### 5.1 Dengan RTL datapath resmi Labiib (`f089af9`)
+
+Diuji 5 Desember 2026 (regresi) dan 12 Desember 2026 (demo GUI DESim).
+
+| Pemeriksaan | Hasil |
+|---|---|
+| `bash tb/run_dev.sh` (baris "datapath dipakai" menunjuk `src/datapath/`) | SEMUA LOLOS: lint bersih, `tb_top_dev` PASS (203 vektor, 172/200 cocok label), `tb_fpga_top_dev` PASS 9/10, Yosys 2.688 sel tanpa latch |
+| 4 testbench unit Deftrian terhadap `src/datapath/` (iverilog) | `tb_relu` 2015 vektor, `tb_maxpool2x2` 2014 jendela, `tb_mac_int8` 4001 siklus, `tb_conv3x3` 324 vektor: semua 0 salah, PASS |
+| Questa: `fpga/desim/sim/run_compile.bat` | 0 error, 0 warning |
+| Demo GUI DESim | gambar 6 → `HEX0`=6, `LEDR[1]` menyala ([gambar](gambar/desim_demo_gambar6.png)); gambar 8 → `HEX0`=1, `LEDR[1]` mati, sama dengan prediksi golden ([gambar](gambar/desim_demo_gambar8.png)) |
+
+Hasil kontrol dengan datapath resmi sama dengan hasil memakai stub: bit-exact terhadap golden.
+
 Angka Yosys di atas adalah sel generik, bukan sel PDK. `read_verilog` bawaan Yosys gagal membaca array `localparam` di `src/cnn_params_pkg.sv`, jadi regresi memakai `read_slang`; alur LibreLane perlu memakai frontend yang sama atau bentuk paket yang lain (Ardian dan Deftrian).
 
 ## 6. Belum dikerjakan atau belum diverifikasi
 
-- Proyek DESim sudah dikompilasi dengan Questa dan wrapper lolos testbench di Questa (bagian 5). Demo lewat GUI DESim (klik `KEY`, baca `HEX`) belum dicatat hasilnya.
-- Sintesis FPGA (resource, Fmax) dan LibreLane adalah bagian Ardian.
-- Stub datapath harus diganti RTL resmi Labiib (`src/datapath/`), lalu `bash tb/run_dev.sh` dijalankan ulang.
-- RTL kontrol masih memakai lebar 24 bit tetap, belum parameter `ACC_W`.
+- Sintesis FPGA (resource, Fmax) dan LibreLane adalah bagian Ardian. RTL datapath resmi baru ada di branch `rae-task`; perlu masuk `main` agar LibreLane final bisa jalan.
+- `ACC_W` sudah parameter di RTL kontrol (12 Desember 2026; regresi SEMUA LOLOS, lint `argmax` dan `fc_layer` dengan `ACC_W=18` bersih). `mac_int8` dan `relu` (Labiib) masih 24 bit tetap; perlu parameter yang sama sebelum Ardian menjalankan LibreLane dengan akumulator lebih sempit.
 
 ## 7. Cara menjalankan
 
@@ -184,4 +198,9 @@ Angka Yosys di atas adalah sel generik, bukan sel PDK. `read_verilog` bawaan Yos
 bash tb/run_dev.sh   # ROM demo + lint + dua testbench + Yosys
 ```
 
-DESim: buka folder `fpga/desim` sebagai proyek, Compile, lalu Simulate. Pilih gambar dengan `SW[3:0]`, tekan `KEY[0]` sekali untuk reset, tekan `KEY[1]` untuk inferensi.
+DESim:
+
+1. Jalankan DESim lewat `DESim_run.bat` di folder instalasi DESim (berkas ini mengisi `DESimPath`, `DESimulator`, `QuestaArg` yang dipakai `run_sim.bat`; menjalankan `javaw` langsung membuat `vsim` gagal memuat `questa.vpi`).
+2. Open Project: folder `fpga/desim` di dalam repo ini (bukan salinan lain). Compile Testbench, lalu Start Simulation.
+3. Di GUI, kotak push button tercentang = tombol dilepas. Biarkan `KEY 0` tercentang (tanpa centang = reset).
+4. Pilih gambar dengan `SW[3:0]`, lalu centang dan hapus centang `KEY 1` untuk menjalankan inferensi. Baca `HEX0` (hasil) dan `HEX2` (label).

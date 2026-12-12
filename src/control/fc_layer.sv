@@ -4,12 +4,14 @@
 // w = WF[i][j] dan bias = BF[j] dari src/cnn_params_pkg.sv (dibangkitkan tb/export_vectors.py).
 module fc_layer
     import cnn_params_pkg::*;
-(
-    input  logic [3:0]         j,     // kelas 0..9
-    input  logic [3:0]         i,     // fitur 0..8 (= posisi pool pi*3+pj, F=1)
-    output logic signed [7:0]  w,
-    output logic signed [23:0] bias
+#(
+    parameter int ACC_W = 24   // lebar akumulator (keputusan beku bagian 3)
+) (
+    input  logic [3:0]               j,     // kelas 0..9
+    input  logic [3:0]               i,     // fitur 0..8 (= posisi pool pi*3+pj, F=1)
+    output logic signed [7:0]        w,
+    output logic signed [ACC_W-1:0]  bias
 );
     assign w    = WF[i][j];
-    assign bias = BF[j];
+    assign bias = ACC_W'(BF[j]);   // BF di paket 24 bit; aman selama |bias| muat ACC_W bit
 endmodule

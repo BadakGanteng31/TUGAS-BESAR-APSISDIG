@@ -10,7 +10,11 @@
 //   start diabaikan selama inferensi berjalan.
 module top
     import cnn_params_pkg::*;
-(
+#(
+    // Lebar akumulator (keputusan beku bagian 3).
+    // shortcut: mac_int8 dan relu (Labiib) masih 24 bit tetap; ACC_W selain 24 butuh parameter sama di sana.
+    parameter int ACC_W = 24
+) (
     input  logic       clk,
     input  logic       rst,      // sinkron, aktif tinggi
     input  logic [7:0] pix_in,
@@ -29,7 +33,7 @@ module top
     logic signed [7:0]  img  [64];   // register gambar 64 x 8 bit
     logic signed [7:0]  feat [9];    // fitur hasil pool
     logic signed [7:0]  w_conv, w_fc, relu_q, pool_q, mac_a, mac_b;
-    logic signed [23:0] bias_fc, mac_init, acc;
+    logic signed [ACC_W-1:0] bias_fc, mac_init, acc;
 
     ctrl_fsm u_ctrl (
         .clk, .rst, .start, .pix_valid,
@@ -44,17 +48,17 @@ module top
     end
 
     conv3x3  u_conv (.oy, .ox, .k, .pix_addr, .w(w_conv));
-    fc_layer u_fc   (.j, .i(k), .w(w_fc), .bias(bias_fc));
+    fc_layer #(.ACC_W(ACC_W)) u_fc (.j, .i(k), .w(w_fc), .bias(bias_fc));
 
     assign mac_a    = sel_fc ? feat[k] : img[pix_addr];
     assign mac_b    = sel_fc ? w_fc    : w_conv;
-    assign mac_init = sel_fc ? bias_fc : BC[0];  // bias conv (F=1) / bias FC
+    assign mac_init = sel_fc ? bias_fc : ACC_W'(BC[0]);  // bias conv (F=1) / bias FC
 
     mac_int8   u_mac  (.clk, .rst, .en(mac_en), .clr(mac_clr), .init(mac_init),
                        .a(mac_a), .b(mac_b), .acc);
     relu       u_relu (.acc, .q(relu_q));
     maxpool2x2 u_pool (.clk, .rst, .en(pool_en), .clr(pool_clr), .din(relu_q), .dout(pool_q));
-    argmax     u_am   (.clk, .rst, .en(am_en), .clr(am_clr), .score(acc), .idx(j), .best_idx);
+    argmax #(.ACC_W(ACC_W)) u_am (.clk, .rst, .en(am_en), .clr(am_clr), .score(acc), .idx(j), .best_idx);
 
     // hasil ditahan agar stabil untuk tampilan
     always_ff @(posedge clk) begin
