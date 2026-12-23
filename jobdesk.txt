@@ -158,5 +158,4 @@ logika tambahan di jalur itu bisa membuat timing gagal (cadangan: turun ke 25 MH
   a. Jalankan demo lewat GUI DESim, ambil screenshot HEX/LEDR untuk laporan.
   b. Setelah Labiib push: jalankan run_dev.sh dan DESim lagi dengan datapath resmi.
   c. SELESAI 12 Des 2026: ACC_W sudah parameter di top, fc_layer, argmax (default 24).
-     Labiib: mac_int8 dan relu perlu parameter ACC_W yang sama bila akumulator
-     diperkecil untuk analisis Ardian.
+     23 Des 2026: diteruskan ke mac_int8 dan relu; varian 18 bit lolos regresi.

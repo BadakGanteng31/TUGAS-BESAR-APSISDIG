@@ -51,7 +51,7 @@ Tabel 4.1 Antarmuka core `top`
 | `digit` | out | 4 | hasil 0..9; valid di siklus setelah `done`, bertahan sampai `done` berikutnya |
 | `done` | out | 1 | pulsa satu siklus saat hasil siap |
 
-Parameter: `ACC_W` (default 24), lebar akumulator untuk bias dan skor FC.
+Parameter: `ACC_W` (default 24), lebar akumulator, diteruskan ke `fc_layer`, `argmax`, `mac_int8`, dan `relu`.
 
 Tabel 4.2 Antarmuka wrapper `fpga_top` (DE1-SoC, dijalankan di DESim)
 
@@ -192,7 +192,7 @@ Tabel 6.1 Hasil verifikasi bagian kontrol
 | Akurasi pada vektor uji | 172/200 cocok label (86%) |
 | `tb_fpga_top_dev`, 10 gambar demo | PASS, 9/10 benar (gambar digit 8 terbaca 1, sama dengan prediksi model) |
 | Questa `run_compile.bat` | 0 error, 0 warning |
-| Yosys `synth` generik | 2.672 sel, 664 flip-flop, tanpa latch |
+| Yosys `synth` generik | 2.889 sel, 664 flip-flop, tanpa latch (diukur 23 Desember 2026; lihat Tabel 6.3) |
 
 Uji mutasi menunjukkan testbench benar-benar memeriksa jadwal tulis-balik. Bila satu sinyal clear digeser satu grup, testbench langsung mencetak FAIL.
 
@@ -204,6 +204,17 @@ Tabel 6.2 Perbandingan dua versi FSM (terukur)
 | Siklus MAC menganggur | 55 | 1 (DRAIN) |
 | Sel Yosys generik | 2.688 | 2.672 |
 | Flip-flop | 676 | 664 |
+
+Angka sel di Tabel 6.2 diukur dengan `mac_int8` sebelum `af5961d`, jadi kedua versi FSM dibandingkan pada datapath yang sama.
+
+Tabel 6.3 Pengaruh lebar akumulator (Yosys `synth` generik, diukur 23 Desember 2026)
+
+| `ACC_W` | Sel | Flip-flop | Uji 203 vektor |
+|---|---|---|---|
+| 24 | 2.889 | 664 | PASS |
+| 18 | 2.676 | 652 | PASS |
+
+Skor FC butuh 16 bit, jadi 18 bit masih bit-exact terhadap golden. Angka ini sel generik, bukan luas ASIC; luas dan daya diisi dari LibreLane.
 
 Pada clock 50 MHz (clock DESim / DE1-SoC), 64 + 416 = 480 siklus setara 9,6 µs per gambar. Angka ini hitungan dari siklus, bukan Fmax terukur. Fmax FPGA dan ASIC diisi dari laporan Ardian.
 

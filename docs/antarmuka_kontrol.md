@@ -82,7 +82,7 @@ Satu MAC dipakai bergantian untuk conv dan FC. Konvolusi dihitung urut per jende
 | | `idx` | in | 4 |
 | | `best_idx` | out | 4 |
 
-`top`, `fc_layer`, dan `argmax` memakai parameter `ACC_W` (default 24, keputusan beku bagian 3). `mac_int8` dan `relu` masih 24 bit tetap, jadi `ACC_W` selain 24 butuh parameter yang sama di modul Labiib.
+`top` memakai parameter `ACC_W` (default 24, keputusan beku bagian 3) dan meneruskannya ke `fc_layer`, `argmax`, `mac_int8`, dan `relu`. Untuk varian lain cukup mengubah `ACC_W` di `top`. Batas bawah untuk bobot sekarang 16 bit, karena skor FC butuh 16 bit.
 
 Sejak 12 Desember 2026 tulis-balik (`feat_we`, `am_en`) memakai indeks grup sebelumnya. `top` menghitungnya sendiri: `j_prev = (j == 0) ? 8 : j - 1`. Port `ctrl_fsm` tidak berubah.
 
@@ -202,7 +202,8 @@ Demo GUI DESim belum diulang dengan FSM baru. Kompilasi Questa dan testbench wra
 ## 6. Belum dikerjakan atau belum diverifikasi
 
 - Sintesis FPGA (resource, Fmax) dan LibreLane adalah bagian Ardian. RTL datapath resmi baru ada di branch `rae-task`; perlu masuk `main` agar LibreLane final bisa jalan.
-- `ACC_W` sudah parameter di RTL kontrol (12 Desember 2026; regresi SEMUA LOLOS, lint `argmax` dan `fc_layer` dengan `ACC_W=18` bersih). `mac_int8` dan `relu` (Labiib) masih 24 bit tetap; perlu parameter yang sama sebelum Ardian menjalankan LibreLane dengan akumulator lebih sempit.
+- `ACC_W` tersambung ke semua modul (23 Desember 2026). `run_dev.sh` menguji 24 dan 18 bit: keduanya lint bersih dan bit-exact pada 203 vektor. Dengan 14 bit testbench mencetak FAIL, sesuai kebutuhan 16 bit skor FC. Ardian bisa menjalankan varian 18 bit dengan `ACC_W=18`.
+- Sel Yosys generik 24 bit naik dari 2.672 ke 2.889 sejak `mac_int8` memakai `ACC_W'(prod)` (`af5961d`). Dengan `{{(ACC_W-16){prod[15]}}, prod}` jumlahnya kembali 2.672 dan `tb_mac_int8` tetap PASS. Usulan satu baris untuk Labiib; belum diterapkan.
 
 ## 7. Cara menjalankan
 

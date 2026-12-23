@@ -12,7 +12,6 @@ module top
     import cnn_params_pkg::*;
 #(
     // Lebar akumulator (keputusan beku bagian 3).
-    // shortcut: mac_int8 dan relu (Labiib) masih 24 bit tetap; ACC_W selain 24 butuh parameter sama di sana.
     parameter int ACC_W = 24
 ) (
     input  logic       clk,
@@ -58,9 +57,9 @@ module top
     assign mac_b    = sel_fc ? w_fc    : w_conv;
     assign mac_init = sel_fc ? bias_fc : ACC_W'(BC[0]);  // bias conv (F=1) / bias FC
 
-    mac_int8   u_mac  (.clk, .rst, .en(mac_en), .clr(mac_clr), .init(mac_init),
+    mac_int8 #(.ACC_W(ACC_W)) u_mac (.clk, .rst, .en(mac_en), .clr(mac_clr), .init(mac_init),
                        .a(mac_a), .b(mac_b), .acc);
-    relu       u_relu (.acc, .q(relu_q));
+    relu #(.ACC_W(ACC_W)) u_relu (.acc, .q(relu_q));
     maxpool2x2 u_pool (.clk, .rst, .en(pool_en), .clr(pool_clr), .din(relu_q), .dout(pool_q));
     argmax #(.ACC_W(ACC_W)) u_am (.clk, .rst, .en(am_en), .clr(am_clr), .score(acc), .idx(j_prev), .best_idx);
 

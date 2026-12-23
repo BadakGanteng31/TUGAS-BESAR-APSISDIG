@@ -133,7 +133,7 @@ Rentang akumulator terukur pada seluruh 1.797 gambar: conv maksimum 14 bit signe
 - Batas ukuran die dan jumlah sel untuk LibreLane dari dosen: belum diketahui (perlu ditanyakan ke dosen).
 - Apakah FC + argmax (Target) muat dalam jadwal: tergantung MVP lolos testbench.
 - `read_verilog` bawaan Yosys gagal membaca array `localparam` di `src/cnn_params_pkg.sv`; regresi Raenaldi memakai frontend `slang`. Alur LibreLane perlu frontend yang sama atau bentuk paket lain (Ardian dan Deftrian).
-- `ACC_W` sudah parameter di RTL kontrol (`top`, `argmax`, `fc_layer`), tetapi `mac_int8` dan `relu` (Labiib) masih 24 bit tetap; untuk analisis 18 bit keduanya perlu parameter yang sama. Rancangan hanya mendukung F=1 (bias conv `BC[0]`). Perlu dibuka lagi bila memakai F=2 atau akumulator lebih sempit (Raenaldi dan Labiib).
+- Rancangan hanya mendukung F=1 (bias conv `BC[0]`). Perlu dibuka lagi bila memakai F=2 (Raenaldi dan Labiib).
 - RTL datapath resmi Labiib (`f089af9`) baru ada di branch `rae-task`, belum di `main`. LibreLane final menunggu datapath masuk `main` (lewat PR).
 - Berkas contoh `pwm_core` dari dosen belum ada di repo; sumbernya belum diketahui (Deftrian cek PDF brief atau grup kelas, untuk Ardian).
 
@@ -152,6 +152,7 @@ Rentang akumulator terukur pada seluruh 1.797 gambar: conv maksimum 14 bit signe
 - 2026-12-12 · Raenaldi · demo GUI DESim dengan datapath resmi berhasil: gambar 6 terbaca 6, gambar 8 terbaca 1 (sama dengan golden). Screenshot di `docs/gambar/`. DESim harus dijalankan lewat `DESim_run.bat`; detail di `docs/antarmuka_kontrol.md` bagian 7.
 - 2026-12-12 · Raenaldi · `ACC_W` (default 24) menjadi parameter di `top`, `argmax`, `fc_layer`; port dan perilaku tidak berubah. Labiib: `mac_int8` dan `relu` perlu parameter `ACC_W` yang sama sebelum Ardian menjalankan varian 18 bit.
 - 2026-12-12 · Raenaldi · USULAN (perlu persetujuan tim): `ctrl_fsm` jadi 6 state (IDLE, LOAD, CONV, FC, DRAIN, DONE); tulis-balik digabung ke siklus k=0/k=1 grup MAC berikutnya, `top` memakai `j_prev` untuk indeks `feat` dan `argmax`. Port semua modul tidak berubah; baris `ctrl_fsm` di bagian 10 masih menyebut 8 state. Terukur: latensi 470 → 416 siklus, regresi SEMUA LOLOS bit-exact, Yosys 2.672 sel / 664 FF. Syarat lama tetap: `mac_int8` 1 siklus registered, `relu` kombinasional, `maxpool2x2` registered. Bahan laporan: `docs/bahan_laporan_kontrol.md`.
+- 2026-12-23 · Raenaldi · `top` meneruskan `ACC_W` ke `mac_int8` dan `relu`, jadi varian 18 bit bisa dijalankan Ardian. `run_dev.sh` menguji 24 dan 18 bit: SEMUA LOLOS. Sel Yosys generik 2.889 (24 bit) dan 2.676 (18 bit). USULAN untuk Labiib: di `mac_int8`, ganti `ACC_W'(prod)` dengan `{{(ACC_W-16){prod[15]}}, prod}`; sel 24 bit turun ke 2.672 dan `tb_mac_int8` tetap PASS.
 
 ## 10. Arsitektur dan port modul (versi 2, DISETUJUI 2026-12-01)
 Sumber: `docs/antarmuka_kontrol.md` (Raenaldi, branch `rae-task` lalu `main`), diselaraskan dengan kontrak aritmetika bagian 7. Menggantikan versi 1 yang ditulis Deftrian (lihat catatan perubahan). Disetujui tim (dilaporkan Deftrian). Perubahan setelah ini dikabarkan ke semua anggota (bagian 8, poin 2) dan dicatat di bagian 9. Diagram blok, diagram state, tabel transisi, dan wrapper FPGA ada di `docs/antarmuka_kontrol.md`.

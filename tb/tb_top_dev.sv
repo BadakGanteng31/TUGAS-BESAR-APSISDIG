@@ -19,7 +19,8 @@ module tb_top_dev;
     logic [3:0] digit;
     logic       done;
 
-    top dut (.clk, .rst, .pix_in, .pix_valid, .start, .digit, .done);
+    parameter int ACC_W = 24;  // run_dev.sh juga menguji 18
+    top #(.ACC_W(ACC_W)) dut (.clk, .rst, .pix_in, .pix_valid, .start, .digit, .done);
 
     always #5 clk = ~clk;
 
@@ -56,7 +57,7 @@ module tb_top_dev;
     // cek skor FC saat argmax menerima skor
     always @(posedge clk) begin
         if (!rst && dut.am_en && score_seen >= 0) begin
-            if (dut.acc !== 24'(g_score[dut.j_prev])) begin
+            if (dut.acc !== ACC_W'(g_score[dut.j_prev])) begin
                 $display("FAIL img %0d: skor[%0d] = %0d, harus %0d", n_img, dut.j_prev, dut.acc, g_score[dut.j_prev]);
                 errors++;
             end

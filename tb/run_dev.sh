@@ -22,6 +22,12 @@ verilator --lint-only -Wall --top-module top $RTL
 echo "== lint wrapper"
 verilator --lint-only -Wall -Ifpga/gen --top-module fpga_top fpga/fpga_top.sv $RTL
 
+echo "== varian akumulator 18 bit (untuk analisis LibreLane)"
+verilator --lint-only -Wall -GACC_W=18 --top-module top $RTL
+iverilog -g2012 -Ptb_top_dev.ACC_W=18 -o build/tb_top_18.vvp tb/tb_top_dev.sv $RTL 2>&1 | grep -v "sorry: constant selects" || true
+vvp -n build/tb_top_18.vvp > build/tb_top_18.log
+grep "^PASS" build/tb_top_18.log
+
 echo "== testbench core"
 iverilog -g2012 -o build/tb_top_dev.vvp tb/tb_top_dev.sv $RTL 2>&1 | grep -v "sorry: constant selects" || true
 vvp -n build/tb_top_dev.vvp | tee build/tb_top_dev.log | grep -E "^(PASS|FAIL)|gambar diuji|cocok"
