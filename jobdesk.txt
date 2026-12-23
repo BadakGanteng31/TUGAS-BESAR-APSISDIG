@@ -6,15 +6,14 @@ Acuan port dan perilaku: docs/tubes-context.md bagian 10 (versi 2, beku) dan doc
 STATUS SINGKAT
 ======================================================================
 Raenaldi (kontrol)  : SELESAI kodenya. FSM, FC, argmax, top, wrapper DESim sudah di main.
-                      Regresi PASS (203 vektor bit-exact, 8/8 state, 15/15 transisi).
+                      Regresi PASS (203 vektor bit-exact, 6/6 state, 10/10 transisi).
                       Proyek DESim terkompilasi di Questa (0 error), wrapper PASS di Questa.
-Labiib (datapath)   : BELUM ADA. Folder src/datapath/ masih kosong.
-                      Ini PENGHAMBAT UTAMA: LibreLane final Ardian dan integrasi tidak bisa jalan.
+Labiib (datapath)   : SELESAI. 4 modul ada di src/datapath/, uji unit dan regresi PASS.
 Deftrian (verif.)   : model, golden, 4 testbench unit sudah ada. Beberapa sisa di bawah.
-Ardian (fisik)      : setup LibreLane siap (sky130, 30 MHz). Menunggu datapath resmi.
+Ardian (fisik)      : setup LibreLane siap (sky130, 30 MHz). Datapath resmi sudah di main, bisa jalan.
                       Sintesis FPGA (Quartus) belum ada di repo.
 
-Workspace: Deftrian di main, Raenaldi di rae-task, Ardian di ardian-gg.
+Workspace: main. rae-task digabung dan dihapus 23 Desember 2026; isi ardian-gg sudah ada di main.
 
 ======================================================================
 1. LABIIB - RTL datapath (PRIORITAS 1, semua orang menunggu ini)

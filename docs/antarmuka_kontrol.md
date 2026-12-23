@@ -201,7 +201,7 @@ Demo GUI DESim belum diulang dengan FSM baru. Kompilasi Questa dan testbench wra
 
 ## 6. Belum dikerjakan atau belum diverifikasi
 
-- Sintesis FPGA (resource, Fmax) dan LibreLane adalah bagian Ardian. RTL datapath resmi baru ada di branch `rae-task`; perlu masuk `main` agar LibreLane final bisa jalan.
+- Sintesis FPGA (resource, Fmax) dan LibreLane adalah bagian Ardian. Semua RTL resmi sudah di `main`, jadi LibreLane final bisa dijalankan.
 - `ACC_W` tersambung ke semua modul (23 Desember 2026). `run_dev.sh` menguji 24 dan 18 bit: keduanya lint bersih dan bit-exact pada 203 vektor. Dengan 14 bit testbench mencetak FAIL, sesuai kebutuhan 16 bit skor FC. Ardian bisa menjalankan varian 18 bit dengan `ACC_W=18`.
 - Sel Yosys generik 24 bit naik dari 2.672 ke 2.889 sejak `mac_int8` memakai `ACC_W'(prod)` (`af5961d`). Dengan `{{(ACC_W-16){prod[15]}}, prod}` jumlahnya kembali 2.672 dan `tb_mac_int8` tetap PASS. Usulan satu baris untuk Labiib; belum diterapkan.
 

@@ -134,7 +134,6 @@ Rentang akumulator terukur pada seluruh 1.797 gambar: conv maksimum 14 bit signe
 - Apakah FC + argmax (Target) muat dalam jadwal: tergantung MVP lolos testbench.
 - `read_verilog` bawaan Yosys gagal membaca array `localparam` di `src/cnn_params_pkg.sv`; regresi Raenaldi memakai frontend `slang`. Alur LibreLane perlu frontend yang sama atau bentuk paket lain (Ardian dan Deftrian).
 - Rancangan hanya mendukung F=1 (bias conv `BC[0]`). Perlu dibuka lagi bila memakai F=2 (Raenaldi dan Labiib).
-- RTL datapath resmi Labiib (`f089af9`) baru ada di branch `rae-task`, belum di `main`. LibreLane final menunggu datapath masuk `main` (lewat PR).
 - Berkas contoh `pwm_core` dari dosen belum ada di repo; sumbernya belum diketahui (Deftrian cek PDF brief atau grup kelas, untuk Ardian).
 
 **Catatan perubahan** (tambah di bawah, format: tanggal · nama · perubahan)
@@ -153,6 +152,7 @@ Rentang akumulator terukur pada seluruh 1.797 gambar: conv maksimum 14 bit signe
 - 2026-12-12 · Raenaldi · `ACC_W` (default 24) menjadi parameter di `top`, `argmax`, `fc_layer`; port dan perilaku tidak berubah. Labiib: `mac_int8` dan `relu` perlu parameter `ACC_W` yang sama sebelum Ardian menjalankan varian 18 bit.
 - 2026-12-12 · Raenaldi · USULAN (perlu persetujuan tim): `ctrl_fsm` jadi 6 state (IDLE, LOAD, CONV, FC, DRAIN, DONE); tulis-balik digabung ke siklus k=0/k=1 grup MAC berikutnya, `top` memakai `j_prev` untuk indeks `feat` dan `argmax`. Port semua modul tidak berubah; baris `ctrl_fsm` di bagian 10 masih menyebut 8 state. Terukur: latensi 470 → 416 siklus, regresi SEMUA LOLOS bit-exact, Yosys 2.672 sel / 664 FF. Syarat lama tetap: `mac_int8` 1 siklus registered, `relu` kombinasional, `maxpool2x2` registered. Bahan laporan: `docs/bahan_laporan_kontrol.md`.
 - 2026-12-23 · Raenaldi · `top` meneruskan `ACC_W` ke `mac_int8` dan `relu`, jadi varian 18 bit bisa dijalankan Ardian. `run_dev.sh` menguji 24 dan 18 bit: SEMUA LOLOS. Sel Yosys generik 2.889 (24 bit) dan 2.676 (18 bit). USULAN untuk Labiib: di `mac_int8`, ganti `ACC_W'(prod)` dengan `{{(ACC_W-16){prod[15]}}, prod}`; sel 24 bit turun ke 2.672 dan `tb_mac_int8` tetap PASS.
+- 2026-12-23 · Raenaldi · branch `rae-task` digabung ke `main` lalu dihapus; semua RTL kontrol dan datapath resmi ada di `main`. LibreLane final dan sintesis FPGA (Ardian) tidak lagi menunggu RTL. FSM 6 state ikut masuk; keberatan tim disampaikan ke Raenaldi.
 
 ## 10. Arsitektur dan port modul (versi 2, DISETUJUI 2026-12-01)
 Sumber: `docs/antarmuka_kontrol.md` (Raenaldi, branch `rae-task` lalu `main`), diselaraskan dengan kontrak aritmetika bagian 7. Menggantikan versi 1 yang ditulis Deftrian (lihat catatan perubahan). Disetujui tim (dilaporkan Deftrian). Perubahan setelah ini dikabarkan ke semua anggota (bagian 8, poin 2) dan dicatat di bagian 9. Diagram blok, diagram state, tabel transisi, dan wrapper FPGA ada di `docs/antarmuka_kontrol.md`.
@@ -162,7 +162,7 @@ Sumber: `docs/antarmuka_kontrol.md` (Raenaldi, branch `rae-task` lalu `main`), d
 | Modul | Pemilik | Jenis | Port (arah, lebar) | Fungsi |
 |---|---|---|---|---|
 | `top` | Raenaldi | sekuensial | `clk` in, `rst` in, `pix_in` in [7:0], `pix_valid` in, `start` in, `digit` out [3:0], `done` out | Core. Muat 64 piksel (boleh berjeda), `start`, inferensi. `done` pulsa 1 siklus; `digit` valid di siklus **setelah** `done` dan bertahan sampai `done` berikutnya. `start` saat sibuk diabaikan. |
-| `ctrl_fsm` | Raenaldi | sekuensial | `clk`,`rst`,`start`,`pix_valid` in; `img_we` out; `img_waddr` out [5:0]; `oy`,`ox` out [2:0]; `k`,`j` out [3:0]; `sel_fc`,`mac_en`,`mac_clr`,`pool_en`,`pool_clr`,`feat_we`,`am_en`,`am_clr`,`done` out | FSM 8 state: IDLE, LOAD, CONV, CONV_WB, POOL_WB, FC, FC_WB, DONE |
+| `ctrl_fsm` | Raenaldi | sekuensial | `clk`,`rst`,`start`,`pix_valid` in; `img_we` out; `img_waddr` out [5:0]; `oy`,`ox` out [2:0]; `k`,`j` out [3:0]; `sel_fc`,`mac_en`,`mac_clr`,`pool_en`,`pool_clr`,`feat_we`,`am_en`,`am_clr`,`done` out | FSM 6 state: IDLE, LOAD, CONV, FC, DRAIN, DONE (isi `main` sejak 2026-12-23, menunggu persetujuan tim; versi 2 semula 8 state, port tidak berubah) |
 | `fc_layer` | Raenaldi | kombinasional | `j`,`i` in [3:0]; `w` out signed[7:0]; `bias` out signed[23:0] | ROM `WF[i][j]`, `BF[j]` dari `cnn_params_pkg` |
 | `argmax` | Raenaldi | sekuensial | `clk`,`rst`,`en`,`clr` in; `score` in signed[23:0]; `idx` in [3:0]; `best_idx` out [3:0] | argmax berjalan atas 10 skor; seri: indeks terkecil menang |
 | `mac_int8` | Labiib | sekuensial | `clk`,`rst`,`en`,`clr` in; `init` in signed[23:0]; `a`,`b` in signed[7:0]; `acc` out signed[23:0] | `rst`: `acc<=0`. `en&clr`: `acc<=init+a*b`. `en&!clr`: `acc<=acc+a*b`. `en=0`: tahan. `acc` registered. |
@@ -175,7 +175,7 @@ Stub datapath buatan Raenaldi di `tb/stub_kontrol/` mendefinisikan perilaku di a
 **Pemetaan testbench** (tanggung jawab Deftrian):
 | Modul | Testbench | Status (1 Des 2026) |
 |---|---|---|
-| `top` + kontrol | `tb/tb_top_dev.sv` (Raenaldi): 203 vektor `golden.txt` bit-exact, cakupan 8/8 state dan 15/15 transisi, reset di tengah, `start` saat sibuk, `pix_valid` berjeda | PASS dengan stub datapath, dijalankan Deftrian di Verilator. Testbench `top` resmi menyusul (diadaptasi dari ini). |
+| `top` + kontrol | `tb/tb_top_dev.sv` (Raenaldi): 203 vektor `golden.txt` bit-exact, cakupan 6/6 state dan 10/10 transisi, reset di tengah, `start` saat sibuk, `pix_valid` berjeda | PASS dengan stub datapath, dijalankan Deftrian di Verilator. Testbench `top` resmi menyusul (diadaptasi dari ini). |
 | `relu` | `tb/tb_relu.sv`, 2015 vektor dari Python | ditulis, belum dijalankan |
 | `maxpool2x2` | `tb/tb_maxpool2x2.sv`: 2014 jendela, plus reset dan tahan saat `en=0` | ditulis, belum dijalankan |
 | `mac_int8` | `tb/tb_mac_int8.sv`: 4001 siklus acak (`rst`, `en`, `clr`, 24 bit wrap) | ditulis, belum dijalankan |
