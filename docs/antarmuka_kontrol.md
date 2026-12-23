@@ -197,7 +197,7 @@ Angka Yosys di atas adalah sel generik, bukan sel PDK. `read_verilog` bawaan Yos
 | Questa: `fpga/desim/sim/run_compile.bat` | 0 error, 0 warning |
 | Waveform | [awal konvolusi](gambar/waveform_awal_conv.png), [akhir FC](gambar/waveform_akhir_fc.png), dibuat `python tb/plot_waveform.py` |
 
-Demo GUI DESim belum diulang dengan FSM baru. Kompilasi Questa dan testbench wrapper sudah lolos.
+Demo GUI DESim sudah diulang dengan FSM baru pada 2026-12-23: gambar 6 terbaca 6, gambar 8 terbaca 1 (sama dengan prediksi model). Kompilasi Questa dan testbench wrapper juga lolos.
 
 ## 6. Belum dikerjakan atau belum diverifikasi
 

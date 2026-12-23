@@ -154,7 +154,7 @@ logika tambahan di jalur itu bisa membuat timing gagal (cadangan: turun ke 25 MH
 ======================================================================
 4. RAENALDI - sisa kecil
 ======================================================================
-  a. Jalankan demo lewat GUI DESim, ambil screenshot HEX/LEDR untuk laporan.
-  b. Setelah Labiib push: jalankan run_dev.sh dan DESim lagi dengan datapath resmi.
+  a. SELESAI 23 Des 2026: demo GUI DESim dengan FSM 6 state, screenshot gambar 6 dan 8 di docs/gambar/
+  b. SELESAI 23 Des 2026: run_dev.sh dan DESim lolos dengan datapath resmi Labiib.
   c. SELESAI 12 Des 2026: ACC_W sudah parameter di top, fc_layer, argmax (default 24).
      23 Des 2026: diteruskan ke mac_int8 dan relu; varian 18 bit lolos regresi.

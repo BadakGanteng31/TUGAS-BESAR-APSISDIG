@@ -226,7 +226,7 @@ Gambar 6.2 Waveform akhir FC: `docs/gambar/waveform_akhir_fc.png`
 
 `am_en` tinggi pada k=0 grup kelas 8 dan 9 (skor kelas 7 dan 8 masuk argmax), lalu di DRAIN untuk skor kelas 9. `done` menyala satu siklus, dan `digit` berubah di siklus berikutnya.
 
-Gambar 6.3 dan 6.4 Demo DESim: `docs/gambar/desim_demo_gambar6.png` (HEX0 = 6, LEDR1 menyala) dan `docs/gambar/desim_demo_gambar8.png` (HEX0 = 1, sama dengan prediksi model). Tangkapan ini dari FSM versi 1. Hasil digit versi 2 sama karena bit-exact terhadap golden, tetapi tangkapan GUI belum diulang.
+Gambar 6.3 dan 6.4 Demo DESim: `docs/gambar/desim_demo_gambar6.png` (HEX0 = 6, LEDR1 menyala) dan `docs/gambar/desim_demo_gambar8.png` (HEX0 = 1, sama dengan prediksi model). Tangkapan ini dari FSM versi 2 (6 state), diambil 2026-12-23.
 
 Gambar 6.5 sampai 6.8 adalah tangkapan GTKWave dari `tb/tb_top_dev.vcd` (clock simulasi 10 ns, FSM 6 state).
 
